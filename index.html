@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muktadir's Life Garden</title>
+  <meta name="description"
+    content="A living village garden that grows with prayer, study, good deeds and digital discipline.">
+
+  <!-- PWA / Android -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#059669">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <!-- Apply theme before first paint (no flash) -->
+  <script src="js/theme-init.js"></script>
+
+  <!-- সব স্টাইল অ্যাপের ভেতরেই — ইন্টারনেট লাগে না -->
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/tailwind.css">
+  <link rel="stylesheet" href="css/custom.css">
+</head>
+
+<body
+  class="min-h-screen text-slate-800 dark:text-slate-100 bg-gradient-to-b from-emerald-50 via-sky-50 to-white dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 transition-colors duration-500">
+
+  <header
+    class="sticky top-0 z-30 backdrop-blur bg-white/60 dark:bg-slate-900/60 border-b border-black/5 dark:border-white/10">
+    <div class="max-w-6xl mx-auto px-4 h-14 flex items-center gap-3">
+      <a href="#/" class="flex items-center gap-2 font-extrabold text-lg">
+        <span class="text-2xl">🌱</span><span class="hidden sm:inline">Life Garden</span>
+      </a>
+      <nav class="ml-auto flex items-center gap-1">
+        <a href="#/" data-nav="public" class="navlink">Garden</a>
+        <a href="#/admin" data-nav="admin" class="navlink">Check-in</a>
+        <button id="profileBtn" class="navlink !px-2.5" aria-label="Edit profile" title="Profile">👤</button>
+        <button id="themeBtn" class="navlink !px-2.5" aria-label="Toggle dark mode">
+          <span class="dark:hidden">🌙</span><span class="hidden dark:inline">☀️</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+
+    <!-- ===================== PUBLIC VIEW ===================== -->
+    <section id="view-public" class="space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p id="birthday" class="hidden text-sm font-extrabold text-pink-600 dark:text-pink-300 mb-1"></p>
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight"><span id="greetIcon"
+              aria-hidden="true">🌱</span> <span id="greeting">My Life Garden</span></h1>
+          <p class="text-slate-600 dark:text-slate-400 max-w-2xl">Every prayer, every hour of study, every good deed and
+            every digital‑detox choice shows up here as a living village sanctuary. Hover (or tap) a flower bed to see
+            that day.</p>
+        </div>
+        <span id="demoBanner"
+          class="hidden text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200">Sample
+          garden · log your first check-in to start yours</span>
+      </div>
+
+      <div id="slot-public"></div>
+
+      <div id="stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+      <div class="grid lg:grid-cols-3 gap-4">
+        <div class="card lg:col-span-2">
+          <h2 class="font-extrabold mb-3">Salah · last 14 days</h2>
+          <div id="heat"></div>
+        </div>
+        <div class="card">
+          <h2 class="font-extrabold mb-3">Recent good deeds</h2>
+          <ul id="notes" class="space-y-2 text-sm"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="font-extrabold mb-3">How the garden grows</h2>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm text-slate-600 dark:text-slate-300">
+          <div><b class="text-slate-900 dark:text-white">🌸 Five prayers, five flowers.</b><br>Fajr tulip, Dhuhr
+            sunflower, Asr marigold, Maghrib rose, Isha moon‑flower (it glows at night). Missed prayers stay as bare
+            seeds.</div>
+          <div><b class="text-slate-900 dark:text-white">🌳 Knowledge Tree.</b><br>Total study hours grow its trunk and
+            branches; recent daily study makes the canopy fuller.</div>
+          <div><b class="text-slate-900 dark:text-white">🥀 Screen time.</b><br>Over 3 h a day sprouts weeds; over ~5 h
+            flowers wilt and leaves turn brown. Low screen time keeps the meadow lush.</div>
+          <div><b class="text-slate-900 dark:text-white">🍎 Deeds &amp; 🌊 Quran River.</b><br>Each good deed hangs a
+            fruit on the tree. Quran pages enrich the village river &amp; fish, and today's recitation brings blessed
+            rain.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ADMIN VIEW ===================== -->
+    <section id="view-admin" class="hidden">
+      <!-- panel -->
+      <div id="panel" class="grid lg:grid-cols-5 gap-6 items-start">
+        <div id="slot-admin" class="lg:col-span-3 lg:sticky lg:top-20"></div>
+
+        <form id="checkin" class="card lg:col-span-2 space-y-5" autocomplete="off" onsubmit="return false">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xl font-extrabold">Daily check‑in</h2>
+          </div>
+
+          <label class="block">
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Date</span>
+            <input type="date" id="date" class="input mt-1">
+          </label>
+
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Salah</span>
+            <div id="prayerChips" class="grid grid-cols-5 gap-2 mt-1"></div>
+          </div>
+
+          <div id="sliders" class="space-y-4"></div>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wide text-slate-500">🍎 Good deeds / charity</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="deedMinus" class="btn btn-ghost !px-3 !py-1">−</button>
+                <output id="deedVal" class="w-6 text-center font-extrabold">0</output>
+                <button type="button" id="deedPlus" class="btn btn-ghost !px-3 !py-1">+</button>
+              </div>
+            </div>
+            <input id="note" class="input mt-2" maxlength="120"
+              placeholder="What did you do? (optional, shown publicly)">
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <span id="saveStatus" class="text-xs text-slate-500">Saved on this phone automatically</span>
+            <div class="flex gap-2">
+              <button type="button" id="resetBtn" class="btn btn-ghost !py-1 text-xs">Reset all data</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 py-8">
+    <p>Life Garden · grown daily 🌿</p>
+    <p>Made by Muktadir Rahman</p>
+  </footer>
+
+  <!-- ===== Shared garden widget (moved between views) ===== -->
+  <div id="gardenWrap"
+    class="relative rounded-3xl overflow-hidden shadow-xl ring-1 ring-black/10 h-[440px] sm:h-[520px] lg:h-[580px] bg-slate-800">
+    <canvas id="garden" class="w-full h-full block touch-pan-y" role="img"
+      aria-label="Interactive village garden"></canvas>
+    <div class="absolute top-3 left-3 glass px-3 py-1.5" id="phaseChip">☀️ Day</div>
+    <div class="absolute top-3 right-3 glass p-1 flex gap-0.5" id="rangeChips">
+      <button class="rchip" data-range="7">7d</button>
+      <button class="rchip" data-range="14">14d</button>
+      <button class="rchip" data-range="30">30d</button>
+    </div>
+    <div class="absolute bottom-3 left-1/2 -translate-x-1/2 glass px-3 py-1.5 flex items-center gap-2 w-[85%] max-w-sm">
+      <span>🕒</span>
+      <input id="timeRange" type="range" min="0" max="24" step="0.05" class="flex-1 accent-emerald-400"
+        aria-label="Preview time of day">
+      <button id="liveBtn" class="rchip active">Live</button>
+    </div>
+    <div id="tip"
+      class="pointer-events-none absolute hidden z-10 text-xs rounded-xl px-3 py-2 bg-slate-900/90 text-white shadow-lg ring-1 ring-white/10 leading-5">
+    </div>
+  </div>
+
+  <!-- ===== First-run / edit profile ===== -->
+  <div id="profileModal"
+    class="hidden fixed inset-0 z-[60] place-items-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <form id="profileForm" class="card w-full max-w-md space-y-4 !p-6 !bg-white dark:!bg-slate-900" autocomplete="off"
+      novalidate>
+      <div class="text-center">
+        <div class="text-4xl">🌱</div>
+        <h2 id="profileTitle" class="text-2xl font-extrabold">Welcome to your garden</h2>
+        <p id="profileSub" class="text-sm text-slate-500 dark:text-slate-400">Tell us a little about you. This stays on
+          your phone only.</p>
+      </div>
+
+      <label class="block">
+        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Your name</span>
+        <input id="pName" class="input mt-1" maxlength="40" placeholder="Muktadir Rahman" autocomplete="off">
+      </label>
+
+      <label class="block">
+        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Date of birth</span>
+        <input id="pDob" type="date" class="input mt-1" placeholder="31 May 1999">
+      </label>
+
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Gender</span>
+        <div class="grid grid-cols-3 gap-2 mt-1">
+          <label class="cursor-pointer"><input type="radio" name="gender" value="male" class="peer sr-only">
+            <div
+              class="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ring-1 ring-slate-300 dark:ring-slate-700 bg-white/60 dark:bg-slate-800/60 peer-checked:bg-emerald-500 peer-checked:text-white peer-checked:ring-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400 transition select-none">
+              <span class="text-xl">👨</span>Male
+            </div>
+          </label>
+          <label class="cursor-pointer"><input type="radio" name="gender" value="female" class="peer sr-only">
+            <div
+              class="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ring-1 ring-slate-300 dark:ring-slate-700 bg-white/60 dark:bg-slate-800/60 peer-checked:bg-emerald-500 peer-checked:text-white peer-checked:ring-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400 transition select-none">
+              <span class="text-xl">👩</span>Female
+            </div>
+          </label>
+          <label class="cursor-pointer"><input type="radio" name="gender" value="other" class="peer sr-only">
+            <div
+              class="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ring-1 ring-slate-300 dark:ring-slate-700 bg-white/60 dark:bg-slate-800/60 peer-checked:bg-emerald-500 peer-checked:text-white peer-checked:ring-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400 transition select-none">
+              <span class="text-xl">🙂</span>Prefer not to say
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <p id="profileErr" class="text-sm text-rose-500 min-h-[1.25rem]" role="alert"></p>
+
+      <div class="flex gap-2">
+        <button type="button" id="profileCancel" class="btn btn-ghost flex-1 hidden">Cancel</button>
+        <button type="submit" class="btn btn-primary flex-1">Save &amp; continue</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast"
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-xl bg-slate-900 text-white text-sm shadow-xl">
+  </div>
+
+
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="./js/owner.js"></script>
+</body>
+
+</html>
