@@ -1,4 +1,5 @@
 import { CONFIG } from "./config.js";
+import { weekHealth, SCORE_TEXT } from "./score.js";
 
 /* ==========================================================================
    2. UTILS
@@ -151,9 +152,10 @@ function weekStats(map) {
     study: sum((d) => d.study),
     deeds: sum((d) => d.deeds),
     quran: sum((d) => d.quran),
-    health: logged.length
-      ? Math.round(100 * (0.4 * pr + 0.25 * st + 0.2 * sc + 0.15 * dd))
-      : 0,
+    health: weekHealth(
+      w.map((d) => ({ ...d, prayers: prayerCount(d) })),
+      CONFIG.screenOk,
+    ),
   };
 }
 
@@ -2471,7 +2473,7 @@ function renderPublic(map, ws, st) {
         <circle cx="40" cy="40" r="34" fill="none" stroke-width="8" stroke-linecap="round" class="stroke-emerald-500" style="transition:stroke-dasharray .8s" stroke-dasharray="${(C * ws.health) / 100} ${C}"/></svg>
         <span class="absolute inset-0 grid place-items-center text-xl font-extrabold">${ws.health}</span>
       </div>
-      <div><div class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Garden health</div><div class="text-xs text-slate-500 dark:text-slate-400">7‑day blend of salah, study, screen time &amp; deeds</div></div>
+           <div><div class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Garden health</div><div class="text-xs text-slate-500 dark:text-slate-400">7‑day average of salah, study, Quran, deeds &amp; screen time</div></div>
     </div>
     ${card("🕌", "Prayers today", `${prayerCount(ws.today)}<span class="text-base text-slate-400">/5</span>`, ws.today.logged ? "logged today" : "not logged yet")}
     ${card("🔥", "Full‑salah streak", `${ws.streak} <span class="text-base text-slate-400">day${ws.streak === 1 ? "" : "s"}</span>`, "all five prayers")}

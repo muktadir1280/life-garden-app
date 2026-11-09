@@ -76,6 +76,11 @@
         </div>
       </div>
 
+      <!-- NEW: বই পড়ার গ্রাফ, সাপ্তাহিক রিপোর্ট, বছরের প্রগ্রেস (extras.js এগুলো ভরবে) -->
+      <div id="slot-reading"></div>
+      <div id="slot-weekly"></div>
+      <div id="slot-year"></div>
+
       <div class="card">
         <h2 class="font-extrabold mb-3">How the garden grows</h2>
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm text-slate-600 dark:text-slate-300">
@@ -116,6 +121,9 @@
 
           <div id="sliders" class="space-y-4"></div>
 
+          <!-- NEW: অন্যান্য বইয়ের পৃষ্ঠা (extras.js ভরবে) -->
+          <div id="slot-pages"></div>
+
           <div>
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold uppercase tracking-wide text-slate-500">🍎 Good deeds / charity</span>
@@ -137,6 +145,9 @@
           </div>
         </form>
       </div>
+
+      <!-- NEW: ব্যাকআপ কার্ড (extras.js ভরবে) -->
+      <div id="slot-backup" style="margin-top:1.5rem"></div>
     </section>
   </main>
 
@@ -230,6 +241,8 @@
 
   <script type="module" src="js/app.js"></script>
   <script type="module" src="./js/owner.js"></script>
+  <!-- NEW -->
+  <script type="module" src="./js/extras.js"></script>
 </body>
 
 </html>

@@ -1,6 +1,6 @@
 /* অফলাইন সাপোর্ট — একবার খুললেই সব ফাইল ফোনে জমা হয়ে যায়।
    নতুন ফাইল যোগ করলে বা বড় পরিবর্তন করলে নিচের সংস্করণ নম্বর বাড়িয়ে দিন (v1 → v2)। */
-const CACHE = "plg-v3";
+const CACHE = "plg-v5";
 const ASSETS = [
   "./",
   "index.html",
@@ -11,6 +11,8 @@ const ASSETS = [
   "js/app.js",
   "js/config.js",
   "js/owner.js",
+  "js/extras.js",
+  "js/score.js",
   "js/theme-init.js",
   "fonts/nunito-latin-400-normal.woff2",
   "fonts/nunito-latin-600-normal.woff2",
