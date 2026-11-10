@@ -214,6 +214,7 @@ function renderYear() {
   const gap = cols <= 20 ? 4 : cols <= 25 ? 5 : 6;
   let dots = "",
     logged = 0,
+    firstDoy = 0, // ★ নতুন
     full = 0,
     sc = 0;
   for (let i = 1; i <= total; i++) {
@@ -226,6 +227,7 @@ function renderYear() {
       if (inf.logged) {
         logged++;
         sc += score(inf);
+        if (!firstDoy) firstDoy = i; // ★ নতুন
         if (inf.prayers === 5) full++;
       }
       cls = i === doy ? "yr-today" : "yr-l" + level(inf);
@@ -233,6 +235,7 @@ function renderYear() {
     if (d.getDate() === 1) cls += " yr-m";
     dots += `<span class="yr-d ${cls}" data-k="${k}" title="${fmtShort(k)}"></span>`;
   }
+  const denom = firstDoy ? doy - firstDoy + 1 : doy; // ★ নতুন
   const today = todayKey();
   el.innerHTML = `<div class="card plg-x">
     <div class="plg-h">
@@ -253,11 +256,10 @@ function renderYear() {
     <div class="plg-tiles t3">
       ${tile("Days logged", logged, `of ${doy} so far`)}
       ${tile("Full‑salah days", full, "all five prayers")}
-            ${tile("Avg garden score", Math.round((sc / doy) * 100) + "%", "average of all days so far")}
-    </div>  
+            ${tile("Avg garden score", Math.round((sc / denom) * 100) + "%", "since your first check-in")}  // ★ বদলেছে
+    </div>
   </div>`;
 }
-
 /* ==========================================================================
    2) READING CHART (other books, pages per day)
    ========================================================================== */
