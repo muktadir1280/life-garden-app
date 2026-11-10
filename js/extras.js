@@ -256,7 +256,7 @@ function renderYear() {
     <div class="plg-tiles t3">
       ${tile("Days logged", logged, `of ${doy} so far`)}
       ${tile("Full‑salah days", full, "all five prayers")}
-            ${tile("Avg garden score", Math.round((sc / denom) * 100) + "%", "since your first check-in")}  // ★ বদলেছে
+            ${tile("Avg garden score", Math.round((sc / denom) * 100) + "%", "since your first check-in")}
     </div>
   </div>`;
 }
