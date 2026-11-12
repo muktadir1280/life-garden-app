@@ -2532,7 +2532,7 @@ function renderPublic(map, ws, st) {
     ? notes
         .map(
           (n) =>
-            `<li class="flex gap-2"><span>🍎</span><span><span class="text-xs text-slate-400">${esc(n.date.slice(5))}</span><br>${esc(n.note)}</span></li>`,
+            `<li class="flex gap-2"><span>🍎</span><span><span class="text-xs text-slate-400">${esc(new Date(n.date + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }))}</span><br>${esc(n.note)}</span></li>`,
         )
         .join("")
     : '<li class="text-slate-500">No deeds noted yet.</li>';
