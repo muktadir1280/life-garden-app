@@ -87,14 +87,21 @@ function load() {
 function info(r) {
   const x = r || {},
     p = x.prayers || {};
+  const prayers = PR.filter((k) => p[k]).length,
+    study = num(x.study),
+    screen = num(x.screen),
+    deeds = num(x.deeds),
+    quran = num(x.quran),
+    pages = Math.round(num(x.pages));
   return {
-    logged: !!r,
-    prayers: PR.filter((k) => p[k]).length,
-    study: num(x.study),
-    screen: num(x.screen),
-    deeds: num(x.deeds),
-    quran: num(x.quran),
-    pages: Math.round(num(x.pages)),
+    // শুধু আসল অ্যাক্টিভিটি থাকলেই logged (screen time একা হলে নয়)
+    logged: prayers > 0 || study > 0 || deeds > 0 || quran > 0 || pages > 0,
+    prayers,
+    study,
+    screen,
+    deeds,
+    quran,
+    pages,
   };
 }
 const pagesOf = (k) => Math.round(num(days[k]?.pages));
@@ -551,7 +558,7 @@ function renderBackup() {
   const el = $("#slot-backup");
   if (!el) return;
   const last = localStorage.getItem(K.backup),
-    cnt = Object.keys(days).length;
+    cnt = Object.values(days).filter((r) => info(r).logged).length;
   const a = ago(last);
   const stale =
     cnt > 0 &&
@@ -563,7 +570,7 @@ function renderBackup() {
       <button type="button" class="btn btn-primary" data-act="export">⬇️ Export backup</button>
       <button type="button" class="btn btn-ghost" data-act="import">⬆️ Import backup</button>
     </div>
-    <div class="plg-s ${stale ? "plg-warn" : ""}">Last backup: ${a || "never"} · ${plural(cnt, "day")} stored${stale ? " — time for a new backup" : ""}</div>
+    <div class="plg-s ${stale ? "plg-warn" : ""}">Last backup: ${a || "never"} · ${plural(cnt, "day")} logged${stale ? " — time for a new backup" : ""}</div>
     ${bmsg ? `<div class="plg-msg ${bmsg.bad ? "bad" : ""}">${bmsg.text}</div>` : ""}
   </div>`;
 }

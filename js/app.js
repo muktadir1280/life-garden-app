@@ -196,12 +196,24 @@ function demoData() {
    ========================================================================== */
 const LS = { data: "plg-data-v1", profile: "plg-profile-v1" };
 
+/** একটা দিনে কোনো আসল তথ্য নেই (সব শূন্য/ফাঁকা)? */
+const isBlankDay = (r) =>
+  !r ||
+  (!PRAYERS.some((p) => r.prayers?.[p.id]) &&
+    !(+r.study > 0) &&
+    !(+r.screen > 0) &&
+    !(+r.deeds > 0) &&
+    !(+r.quran > 0) &&
+    !(+r.pages > 0) &&
+    !String(r.note || "").trim());
+
 class LocalAdapter {
   constructor() {
     this.subs = new Set();
     addEventListener("storage", (e) => {
       if (e.key === LS.data) this._emit();
     });
+    this._tidy(); // আগের ফাঁকা রেকর্ড পরিষ্কার
   }
   _read() {
     try {
@@ -209,6 +221,17 @@ class LocalAdapter {
     } catch {
       return {};
     }
+  }
+  _tidy() {
+    const all = this._read();
+    let dirty = false;
+    for (const k of Object.keys(all)) {
+      if (isBlankDay(all[k])) {
+        delete all[k];
+        dirty = true;
+      }
+    }
+    if (dirty) localStorage.setItem(LS.data, JSON.stringify(all));
   }
   _emit() {
     const d = this._read();
@@ -221,7 +244,9 @@ class LocalAdapter {
   }
   async saveDay(day) {
     const all = this._read();
-    all[day.date] = { ...all[day.date], ...day, updatedAt: Date.now() };
+    const merged = { ...all[day.date], ...day, updatedAt: Date.now() };
+    if (isBlankDay(merged)) delete all[day.date];
+    else all[day.date] = merged;
     localStorage.setItem(LS.data, JSON.stringify(all));
     this._emit();
   }
@@ -230,7 +255,6 @@ class LocalAdapter {
     this._emit();
   }
 }
-
 /* ---------- ব্যবহারকারীর প্রোফাইল (নাম, জন্মতারিখ, লিঙ্গ) ---------- */
 function getProfile() {
   try {
@@ -2232,7 +2256,7 @@ class Garden {
         label =
           this.w < 520
             ? dt.getDate()
-            : dt.toLocaleDateString(undefined, { weekday: "short" }) +
+            : dt.toLocaleDateString("en-GB", { weekday: "short" }) +
               " " +
               dt.getDate();
       ctx.save();
@@ -2537,10 +2561,12 @@ liveBtn.onclick = () => {
 function tickClock() {
   const h = garden.hour(),
     [ic, label] = phaseOf(h),
-    hh = Math.floor(h),
-    mm = Math.floor((h - hh) * 60);
+    hh = Math.floor(h) % 24,
+    mm = Math.floor((h - Math.floor(h)) * 60),
+    ap = hh < 12 ? "AM" : "PM",
+    h12 = hh % 12 || 12;
   $("#phaseChip").textContent =
-    `${ic} ${label} · ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    `${ic} ${label} · ${String(h12).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${ap}`;
   if (garden.manualHour == null) timeRange.value = h;
   renderGreeting();
 }
@@ -2551,7 +2577,7 @@ function showTip(day, cx, cy) {
   if (!day) return show(tip, false);
   const wr = $("#gardenWrap").getBoundingClientRect(),
     dt = new Date(day.date + "T12:00");
-  tip.innerHTML = `<b>${dt.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</b><br>
+  tip.innerHTML = `<b>${dt.toLocaleDateString("en-GB", { weekday: "long", month: "short", day: "numeric" })}</b><br>
     ${day.logged ? `🕌 ${prayerCount(day)}/5 prayers<br>📚 ${day.study} h study · 📵 ${day.screen} h screen<br>🍎 ${day.deeds} deeds · 📖 ${day.quran} pages` : "Nothing logged"}`;
   show(tip, true);
   tip.style.left =
@@ -2711,7 +2737,10 @@ async function saveNow() {
     await app.adapter.saveDay({ ...app.draft });
     $("#saveStatus").textContent =
       "Saved ✓ " +
-      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      new Date().toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
   } catch (err) {
     app.dirty = true;
     $("#saveStatus").textContent = "Save failed: " + err.message;
