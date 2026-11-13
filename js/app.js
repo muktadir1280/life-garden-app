@@ -78,7 +78,12 @@ function normalize(raw, date) {
   PRAYERS.forEach((p) => (prayers[p.id] = !!raw?.prayers?.[p.id]));
   return {
     date,
-    logged: !!raw,
+    logged:
+      !!raw &&
+      !(
+        (raw.sleepStart || raw.sleepEnd) &&
+        isBlankDay({ ...raw, sleepStart: "", sleepEnd: "" })
+      ),
     prayers,
     study: +raw?.study || 0,
     screen: +raw?.screen || 0,
@@ -205,6 +210,8 @@ const isBlankDay = (r) =>
     !(+r.deeds > 0) &&
     !(+r.quran > 0) &&
     !(+r.pages > 0) &&
+    !r.sleepStart &&
+    !r.sleepEnd &&
     !String(r.note || "").trim());
 
 class LocalAdapter {

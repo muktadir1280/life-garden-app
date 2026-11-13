@@ -35,6 +35,9 @@
       <nav class="ml-auto flex items-center gap-1">
         <a href="#/" data-nav="public" class="navlink">Garden</a>
         <a href="#/admin" data-nav="admin" class="navlink">Check-in</a>
+        <button id="guideBtn" type="button" class="navlink" aria-label="How to use the app" title="Guide"
+          aria-haspopup="dialog" aria-expanded="false"><span class="gd-ic" aria-hidden="true">📖</span><span
+            class="gd-tx">Guide</span></button>
         <button id="profileBtn" class="navlink !px-2.5" aria-label="Edit profile" title="Profile">👤</button>
         <button id="themeBtn" class="navlink !px-2.5" aria-label="Toggle dark mode">
           <span class="dark:hidden">🌙</span><span class="hidden dark:inline">☀️</span>
@@ -78,6 +81,7 @@
 
       <!-- NEW: বই পড়ার গ্রাফ, সাপ্তাহিক রিপোর্ট, বছরের প্রগ্রেস (extras.js এগুলো ভরবে) -->
       <div id="slot-reading"></div>
+      <div id="slot-sleep"></div>
       <div id="slot-weekly"></div>
       <div id="slot-year"></div>
 
@@ -123,6 +127,9 @@
 
           <!-- NEW: অন্যান্য বইয়ের পৃষ্ঠা (extras.js ভরবে) -->
           <div id="slot-pages"></div>
+
+          <!-- NEW: ঘুমের সময় (extras.js ভরবে) -->
+          <div id="slot-sleep-input"></div>
 
           <div>
             <div class="flex items-center justify-between">

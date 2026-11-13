@@ -5,6 +5,7 @@ const K = {
   profile: "plg-profile-v1",
   range: "plg-books-range",
   backup: "plg-last-backup",
+  wake: "plg-sleep-wake",
 };
 const PR = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 const SCREEN_OK = Number.isFinite(+CONFIG?.screenOk) ? +CONFIG.screenOk : 3;
@@ -69,6 +70,108 @@ const safe = (f) => {
   }
 };
 
+/* ---------- sleep helpers ---------- */
+const TM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const toMin = (s) => {
+  const m = TM.exec(s || "");
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+const fmtClock = (t) => {
+  t = ((Math.round(t) % 1440) + 1440) % 1440;
+  const h = Math.floor(t / 60);
+  return `${h % 12 || 12}:${pad(t % 60)} ${h < 12 ? "AM" : "PM"}`;
+};
+const fmt12 = (s) => {
+  const t = toMin(s);
+  return t == null ? "" : fmtClock(t);
+};
+const fmtDur = (m) => {
+  m = Math.round(m);
+  const h = Math.floor(m / 60),
+    r = m % 60;
+  return h ? (r ? `${h} h ${r} m` : `${h} h`) : `${r} m`;
+};
+/** ঘুমের মিনিট (মাঝরাত পার হলে +২৪ ঘণ্টা); কোনো সময় না থাকলে null */
+function sleepMin(x) {
+  const a = toMin(x?.sleepStart),
+    b = toMin(x?.sleepEnd);
+  if (a == null || b == null) return null;
+  let d = b - a;
+  if (d < 0) d += 1440;
+  return d > 0 ? d : null;
+}
+/** বয়স অনুযায়ী ঘুমের লক্ষ্য — জন্মতারিখ থেকে এখনই হিসাব হয় */
+function sleepGoal() {
+  let age = null;
+  try {
+    const p = JSON.parse(localStorage.getItem(K.profile));
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p?.dob || "");
+    if (m) {
+      const n = new Date();
+      age = n.getFullYear() - +m[1];
+      const mo = n.getMonth() + 1;
+      if (mo < +m[2] || (mo === +m[2] && n.getDate() < +m[3])) age--;
+    }
+  } catch {}
+  const ok = age != null && age >= 6 && age <= 120;
+  const t = !ok
+    ? [7, 9, 8]
+    : age <= 12
+      ? [9, 12, 10]
+      : age <= 17
+        ? [8, 10, 9]
+        : age <= 64
+          ? [7, 9, 8]
+          : [7, 8, 7.5];
+  return {
+    age: ok ? age : null,
+    min: t[0],
+    max: t[1],
+    goal: t[2],
+    label: `${t[0]}–${t[1]} h`,
+  };
+}
+const wakeGoal = () => {
+  const v = localStorage.getItem(K.wake);
+  return toMin(v) != null ? v : "06:00";
+};
+/** সময় বাছাইয়ের তিনটা ড্রপডাউন: ঘণ্টা : মিনিট AM/PM */
+function timeSel(id, val, ap0, blank = true) {
+  const t = toMin(val),
+    hr = t == null ? "" : String(Math.floor(t / 60) % 12 || 12),
+    mi = t == null ? 0 : t % 60,
+    ap = t == null ? ap0 : Math.floor(t / 60) < 12 ? "AM" : "PM";
+  const o = (v, txt, on) =>
+    `<option value="${v}"${on ? " selected" : ""}>${txt}</option>`;
+  let hs = blank ? o("", "–", hr === "") : "";
+  for (let i = 1; i <= 12; i++) hs += o(i, i, hr === String(i));
+  let ms = "";
+  for (let i = 0; i < 60; i++) ms += o(i, pad(i), mi === i);
+  return `<span class="plg-tsel" data-t="${id}" data-ap="${ap0}"><select class="input" data-p="h" aria-label="Hour">${hs}</select><b>:</b><select class="input" data-p="m" aria-label="Minute">${ms}</select><select class="input" data-p="a" aria-label="AM or PM">${o("AM", "AM", ap === "AM")}${o("PM", "PM", ap === "PM")}</select></span>`;
+}
+function readT(root) {
+  if (!root) return "";
+  const h = root.querySelector('[data-p="h"]').value;
+  if (h === "") return "";
+  const m = +root.querySelector('[data-p="m"]').value,
+    pm = root.querySelector('[data-p="a"]').value === "PM";
+  return `${pad((+h % 12) + (pm ? 12 : 0))}:${pad(m)}`;
+}
+function writeT(root, val) {
+  const t = toMin(val),
+    q = (p) => root.querySelector(`[data-p="${p}"]`);
+  if (t == null) {
+    q("h").value = "";
+    q("m").value = "0";
+    q("a").value = root.dataset.ap;
+    return;
+  }
+  const h = Math.floor(t / 60);
+  q("h").value = String(h % 12 || 12);
+  q("m").value = String(t % 60);
+  q("a").value = h < 12 ? "AM" : "PM";
+}
+
 /* ---------- data ---------- */
 let raw = null,
   days = {};
@@ -102,6 +205,7 @@ function info(r) {
     deeds,
     quran,
     pages,
+    sleep: sleepMin(x),
   };
 }
 const pagesOf = (k) => Math.round(num(days[k]?.pages));
@@ -118,8 +222,9 @@ function describe(k) {
   const head = fmtLong(k);
   if (k > todayKey()) return `${head} · upcoming`;
   const d = info(days[k]);
-  if (!d.logged) return `${head} · nothing logged`;
-  return `${head} · 🕌 ${d.prayers}/5 · 📚 ${+d.study.toFixed(2)} h · 📵 ${+d.screen.toFixed(2)} h · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}`;
+  const sl = d.sleep ? ` · 😴 ${fmtDur(d.sleep)}` : "";
+  if (!d.logged) return `${head} · nothing logged${sl}`;
+  return `${head} · 🕌 ${d.prayers}/5 · 📚 ${+d.study.toFixed(2)} h · 📵 ${+d.screen.toFixed(2)} h · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}${sl}`;
 }
 
 /* ---------- styles (নিজস্ব CSS, tailwind বদলাতে হবে না) ---------- */
@@ -188,6 +293,51 @@ const CSS = `
 .plg-help{margin-top:.8rem;font-size:12px;color:var(--x-mut)}
 .plg-help summary{cursor:pointer;font-weight:700}
 .plg-help div{margin-top:.3rem;line-height:1.5}
+/* sleep */
+.plg-sleep{margin-top:.6rem}
+.plg-srow{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-top:.45rem;font-size:14px}
+.plg-tsel{display:inline-flex;align-items:center;gap:.2rem}
+.plg-tsel b{color:var(--x-mut)}
+.plg-tsel select.input{width:auto;margin:0;padding:.3rem .3rem;font-weight:700}
+.plg-sleep .plg-track{margin-top:.5rem}
+/* guide */
+.gd-modal{--g-bg:#fff;--g-fg:#0f172a;--g-mut:#64748b;--g-line:rgba(15,23,42,.1);--g-soft:rgba(15,23,42,.05);--g-acc:#059669;position:fixed;inset:0;z-index:65;display:none;align-items:center;justify-content:center;padding:1rem;background:rgba(15,23,42,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.dark .gd-modal{--g-bg:#0f172a;--g-fg:#f1f5f9;--g-mut:#94a3b8;--g-line:rgba(255,255,255,.12);--g-soft:rgba(255,255,255,.06);--g-acc:#34d399}
+.gd-modal.open{display:flex}
+.gd-box{width:100%;max-width:640px;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column;background:var(--g-bg);color:var(--g-fg);border-radius:1.5rem;border:1px solid var(--g-line);box-shadow:0 25px 60px rgba(0,0,0,.35);overflow:hidden}
+.gd-head{padding:1rem 1.1rem .7rem;border-bottom:1px solid var(--g-line)}
+.gd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem}
+.gd-title{margin:0;font-size:1.25rem;font-weight:800}
+.gd-sub{font-size:12.5px;color:var(--g-mut)}
+.gd-x{flex:none;width:2rem;height:2rem;border-radius:50%;border:0;background:var(--g-soft);color:var(--g-fg);font-size:1rem;cursor:pointer}
+.gd-nav{position:relative;display:flex;gap:.4rem;overflow-x:auto;padding-top:.65rem;scrollbar-width:none}
+.gd-nav::-webkit-scrollbar{display:none}
+.gd-nav button{flex:none;border:0;border-radius:99px;padding:.3rem .7rem;font-size:12px;font-weight:700;white-space:nowrap;background:var(--g-soft);color:var(--g-fg);cursor:pointer}
+.gd-nav button.on{background:#10b981;color:#fff}
+.gd-body{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:1rem 1.1rem}
+.gd-sec{padding:1rem 0;border-top:1px solid var(--g-line)}
+.gd-sec:first-child{border-top:0;padding-top:0}
+.gd-sh{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}
+.gd-sh h3{margin:0;font-size:1.05rem;font-weight:800}
+.gd-num{flex:none;width:2rem;height:2rem;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#34d399,#059669);color:#fff;font-weight:800;font-size:.9rem}
+.gd-sec p{margin:.4rem 0;font-size:14px;line-height:1.55;color:var(--g-mut)}
+.gd-sec p b{color:var(--g-fg)}
+.gd-note{padding:.55rem .75rem;border-radius:12px;background:var(--g-soft)}
+.gd-list{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.45rem}
+.gd-list li{display:flex;gap:.65rem;padding:.55rem .65rem;border-radius:14px;background:var(--g-soft)}
+.gd-ri{flex:none;width:1.7rem;text-align:center;font-size:1.25rem;line-height:1.4}
+.gd-list li>div{min-width:0;font-size:13.5px;line-height:1.5}
+.gd-list li>div>b{display:block;font-weight:800}
+.gd-d{color:var(--g-mut)}
+.gd-steps3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.6rem 0}
+.gd-steps3>div{text-align:center;padding:.6rem .4rem;border-radius:14px;background:var(--g-soft);font-size:12.5px;font-weight:700}
+.gd-steps3 b{display:grid;place-items:center;width:1.6rem;height:1.6rem;margin:0 auto .3rem;border-radius:50%;background:#10b981;color:#fff}
+.gd-pts{display:grid;gap:.35rem;margin:.5rem 0}
+.gd-pts>div{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.5rem .7rem;border-radius:12px;background:var(--g-soft);font-size:13.5px;font-weight:700}
+.gd-pts small{display:block;font-weight:400;font-size:12px;color:var(--g-mut)}
+.gd-pts b{color:var(--g-acc);white-space:nowrap}
+.gd-go{display:inline-block;margin-top:.55rem;padding:.4rem .9rem;border:0;border-radius:12px;background:#10b981;color:#fff!important;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none}
+.gd-foot{display:flex;justify-content:flex-end;padding:.7rem 1.1rem;border-top:1px solid var(--g-line)}
 `;
 function injectCss() {
   if ($("#plg-extras-css")) return;
@@ -442,6 +592,27 @@ function renderReading() {
 function weekAgg(keys) {
   const ds = keys.map((k) => info(days[k])),
     lg = ds.filter((d) => d.logged);
+  const gm = sleepGoal().goal * 60;
+  const sn = keys
+    .map((k) => ({
+      k,
+      m: sleepMin(days[k]),
+      b: toMin(days[k]?.sleepStart),
+      w: toMin(days[k]?.sleepEnd),
+    }))
+    .filter((x) => x.m != null);
+  const bt = sn.map((x) => (x.b < 720 ? x.b + 1440 : x.b));
+  const wAng = sn.length
+    ? Math.atan2(
+        sum(sn, (x) => Math.sin((x.w / 1440) * 2 * Math.PI)),
+        sum(sn, (x) => Math.cos((x.w / 1440) * 2 * Math.PI)),
+      )
+    : null;
+  const wakeAvg =
+    wAng == null
+      ? null
+      : Math.round((wAng / (2 * Math.PI)) * 1440 + 1440) % 1440;
+  const longest = sn.length ? sn.reduce((a, x) => (x.m > a.m ? x : a)) : null;
   return {
     n: lg.length,
     prayers: sum(ds, (d) => d.prayers),
@@ -452,7 +623,22 @@ function weekAgg(keys) {
     quran: sum(ds, (d) => d.quran),
     pages: sum(ds, (d) => d.pages),
     score: weekHealth(ds, SCREEN_OK) / 100,
+    sleepN: sn.length,
+    sleepAvg: sn.length ? sum(sn, (x) => x.m) / sn.length : null,
+    sleepDebt: sum(sn, (x) => Math.max(0, gm - x.m)),
+    sleepOk: sn.filter((x) => x.m >= gm).length,
+    bedRange: bt.length >= 3 ? Math.max(...bt) - Math.min(...bt) : null,
+    bedAvg: bt.length ? (sum(bt, (t) => t) / bt.length) % 1440 : null,
+    wakeAvg,
+    longest,
   };
+}
+function sleepDelta(cur, prev) {
+  if (cur == null || prev == null) return "";
+  const d = cur - prev;
+  if (Math.abs(d) < 5)
+    return `<span class="plg-same">＝ same as previous 7 days</span>`;
+  return `<span class="${d > 0 ? "plg-up" : "plg-down"}">${d > 0 ? "▲" : "▼"} ${fmtDur(Math.abs(d))}</span> <span class="plg-same">vs previous 7 days</span>`;
 }
 function delta(cur, prev, upGood = true, dec = 0) {
   if (cur == null || prev == null) return "";
@@ -493,6 +679,54 @@ function renderWeekly() {
     cur.screenAvg == null
       ? "—"
       : `${r1(cur.screenAvg)} <span class="plg-s">h/day</span>`;
+  const gm = sleepGoal().goal * 60;
+  const sd = cur.sleepN ? sleepDelta(cur.sleepAvg, prev.sleepAvg) : "";
+  const steady =
+    cur.bedRange == null
+      ? ""
+      : cur.bedRange <= 30
+        ? "very steady"
+        : cur.bedRange <= 60
+          ? "fairly steady"
+          : "irregular";
+  const sleepBlock = [
+    tile(
+      "😴 Avg sleep",
+      cur.sleepN ? fmtDur(cur.sleepAvg) : "—",
+      cur.sleepN
+        ? `goal ${fmtDur(gm)}${sd ? " · " + sd : ""}`
+        : `goal ${fmtDur(gm)} · not logged yet`,
+    ),
+    tile(
+      "⏳ Sleep debt",
+      cur.sleepN ? (cur.sleepDebt ? fmtDur(cur.sleepDebt) : "None 🎉") : "—",
+      cur.sleepN
+        ? `short of goal · ${plural(cur.sleepN, "night")} logged`
+        : "no sleep logged yet",
+    ),
+    tile(
+      "🌙 Bedtime",
+      cur.bedRange == null ? "—" : "within " + fmtDur(cur.bedRange),
+      cur.bedRange == null
+        ? "needs 3+ nights"
+        : `avg ${fmtClock(cur.bedAvg)} · ${steady}`,
+    ),
+    tile(
+      "🎯 Goal nights",
+      `${cur.sleepOk}<span class="plg-s">/7</span>`,
+      delta(cur.sleepOk, prev.sleepOk),
+    ),
+    tile(
+      "🌅 Avg wake-up",
+      cur.wakeAvg == null ? "—" : fmtClock(cur.wakeAvg),
+      cur.sleepN ? `${plural(cur.sleepN, "night")} logged` : "—",
+    ),
+    tile(
+      "🏆 Longest night",
+      cur.longest ? fmtDur(cur.longest.m) : "—",
+      cur.longest ? fmtShort(cur.longest.k) : "—",
+    ),
+  ].join("");
   el.innerHTML = `<div class="card plg-x">
     <div class="plg-h"><div><h2 class="plg-t">📋 Weekly report card</h2><div class="plg-s">Last 7 days · ${range}</div></div>
       <button type="button" class="btn btn-ghost" data-act="copy" style="padding:.25rem .7rem;font-size:12px">Copy report</button></div>
@@ -508,7 +742,8 @@ function renderWeekly() {
       ${tile("📵 Screen time", screenTxt, `lower is better · ${delta(cur.screenAvg, prev.screenAvg, false, 1)}`)}
       ${tile("🍎 Good deeds", cur.deeds, delta(cur.deeds, prev.deeds))}
       ${tile("📖 Quran pages", cur.quran, delta(cur.quran, prev.quran))}
-            ${tile("📕 Book pages", cur.pages, delta(cur.pages, prev.pages))}
+      ${tile("📕 Book pages", cur.pages, delta(cur.pages, prev.pages))}
+      ${sleepBlock}
     </div>${HELP}</div>`;
   weekText = [
     `Life Garden — weekly report (${range})`,
@@ -519,7 +754,38 @@ function renderWeekly() {
     `Good deeds: ${cur.deeds}`,
     `Quran pages: ${cur.quran}`,
     `Book pages: ${cur.pages}`,
+    `Sleep: ${cur.sleepN ? `${fmtDur(cur.sleepAvg)}/night avg · ${cur.sleepOk}/7 nights at goal · debt ${cur.sleepDebt ? fmtDur(cur.sleepDebt) : "none"}` : "—"}`,
   ].join("\n");
+}
+function renderSleep() {
+  const el = $("#slot-sleep");
+  if (!el) return;
+  const g = sleepGoal(),
+    wake = wakeGoal(),
+    wm = toMin(wake),
+    gm = g.goal * 60;
+  const r = days[todayKey()],
+    m = sleepMin(r);
+  let last, lastSub;
+  if (m == null) {
+    last = "—";
+    lastSub = `not logged yet · add it in <a href="#/admin" style="text-decoration:underline">Check‑in</a>`;
+  } else {
+    last = fmtDur(m);
+    const gap = gm - m;
+    lastSub = `${fmt12(r.sleepStart)} → ${fmt12(r.sleepEnd)} · ${gap <= 0 ? `<span class="plg-up">goal reached ✓</span>` : `<span class="plg-down">${fmtDur(gap)} short</span>`}`;
+  }
+  const who = g.age != null ? "Your age needs" : "Adults need";
+  const routine = `${who} ${g.label}. To wake at ${fmtClock(wm)}, sleep between ${fmtClock(wm - g.max * 60)} and ${fmtClock(wm - g.min * 60)} — aim for about ${fmtClock(wm - gm)}.`;
+  el.innerHTML = `<div class="card plg-x">
+    <div class="plg-h"><div><h2 class="plg-t">😴 Sleep</h2><div class="plg-s">General guidance, not medical advice</div></div></div>
+    <div class="plg-tiles">
+      ${tile("Sleep goal", fmtDur(gm), `${g.age != null ? "age " + g.age + " · " : ""}needs ${g.label}`)}
+      ${tile("Last night", last, lastSub)}
+    </div>
+    <div class="plg-srow" style="margin-top:.8rem"><span class="plg-s">I want to wake up at</span>${timeSel("goal", wake, "AM", false)}</div>
+    <div class="plg-s" style="margin-top:.5rem;font-size:12.5px">${routine}</div>
+  </div>`;
 }
 async function copyText(t) {
   try {
@@ -617,6 +883,8 @@ function cleanDay(k, v) {
   };
   const pg = Math.round(clampNum(v.pages, 0, 5000));
   if (pg) out.pages = pg;
+  if (TM.test(String(v.sleepStart || ""))) out.sleepStart = v.sleepStart;
+  if (TM.test(String(v.sleepEnd || ""))) out.sleepEnd = v.sleepEnd;
   return out;
 }
 async function doImport(file) {
@@ -791,10 +1059,464 @@ function initPages() {
 }
 
 /* ==========================================================================
+   5b) SLEEP INPUT (inside the Check-in form)
+   ========================================================================== */
+const slp = { date: null, root: null };
+function saveSleep(date, s, e) {
+  const all = parseMap(localStorage.getItem(K.data)),
+    cur = all[date];
+  if (!cur && !s && !e) return;
+  if (cur && (cur.sleepStart || "") === s && (cur.sleepEnd || "") === e) return;
+  const rec = cur && typeof cur === "object" ? cur : { date };
+  if (s) rec.sleepStart = s;
+  else delete rec.sleepStart;
+  if (e) rec.sleepEnd = e;
+  else delete rec.sleepEnd;
+  rec.updatedAt = Date.now();
+  all[date] = rec;
+  localStorage.setItem(K.data, JSON.stringify(all));
+  load();
+  renderCharts();
+}
+function sleepUI() {
+  if (!slp.root) return;
+  const s = readT($('[data-t="bed"]', slp.root)),
+    e = readT($('[data-t="wake"]', slp.root));
+  const dur = sleepMin({ sleepStart: s, sleepEnd: e }),
+    gm = sleepGoal().goal * 60;
+  let t, p;
+  if (dur == null) {
+    t =
+      !s && !e
+        ? "Set when you went to bed and when you woke up"
+        : s && e
+          ? "Bedtime and wake-up time are the same"
+          : "Add the other time to see your total";
+    p = 0;
+  } else {
+    t =
+      dur >= gm
+        ? `Goal reached ✓ (${fmtDur(gm)})`
+        : `${fmtDur(gm - dur)} more to reach your ${fmtDur(gm)} goal`;
+    if (dur > 16 * 60) t += " · double-check AM/PM";
+    p = (dur / gm) * 100;
+  }
+  $("#sleepTotal").innerHTML =
+    `Total sleep: <b>${dur == null ? "—" : fmtDur(dur)}</b>`;
+  $("#sleepHint").textContent = t;
+  $("#sleepBar").style.width = clamp(p / 100) * 100 + "%";
+}
+function commitSleep() {
+  const s = readT($('[data-t="bed"]', slp.root)),
+    e = readT($('[data-t="wake"]', slp.root));
+  saveSleep($("#date")?.value || todayKey(), s, e);
+  sleepUI();
+}
+function syncSleep() {
+  if (!slp.root) return;
+  const d = $("#date")?.value || todayKey(),
+    r = days[d] || {},
+    busy = slp.root.contains(document.activeElement);
+  if (d !== slp.date || !busy) {
+    slp.date = d;
+    [
+      ["bed", r.sleepStart],
+      ["wake", r.sleepEnd],
+    ].forEach(([id, v]) => {
+      const t = $(`[data-t="${id}"]`, slp.root),
+        want = toMin(v) == null ? "" : v;
+      if (readT(t) !== want) writeT(t, want);
+    });
+  }
+  sleepUI();
+}
+function initSleep() {
+  const slot = $("#slot-sleep-input");
+  if (!slot) return;
+  slot.innerHTML = `<div class="plg-x plg-sleep">
+    <div class="plg-lbl">😴 Sleep · night before this date</div>
+    <div class="plg-srow"><span>Bedtime</span>${timeSel("bed", "", "PM")}</div>
+    <div class="plg-srow"><span>Woke up</span>${timeSel("wake", "", "AM")}</div>
+    <div class="plg-srow"><span id="sleepTotal"></span><button type="button" class="btn btn-ghost" data-clear="1" style="padding:.2rem .6rem;font-size:12px">Clear</button></div>
+    <div class="plg-track"><i id="sleepBar" style="width:0"></i></div>
+    <div id="sleepHint" class="plg-hint"></div></div>`;
+  slp.root = slot;
+  slot.addEventListener("change", (e) => {
+    if (e.target.closest("[data-t]")) commitSleep();
+  });
+  slot.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-clear]")) return;
+    slot.querySelectorAll("[data-t]").forEach((t) => writeT(t, ""));
+    commitSleep();
+  });
+  $("#date")?.addEventListener("change", () => setTimeout(syncSleep, 0));
+  syncSleep();
+}
+/* ==========================================================================
    BOOT
    ========================================================================== */
+/* ==========================================================================
+   6) GUIDE — "How to use" (header button opens a modal)
+   ========================================================================== */
+const gdRow = (ic, name, txt) =>
+  `<li><span class="gd-ri">${ic}</span><div><b>${name}</b><span class="gd-d">${txt}</span></div></li>`;
+const gdList = (rows) =>
+  `<ul class="gd-list">${rows.map((r) => gdRow(r[0], r[1], r[2])).join("")}</ul>`;
+const gdPt = (name, sub, pts) =>
+  `<div><span>${name}<small>${sub}</small></span><b>${pts}</b></div>`;
+
+const GUIDE = [
+  {
+    id: "start",
+    nav: "🌱 Start",
+    t: "🌱 Welcome to your garden",
+    h: `<p>Life Garden turns your daily habits into a living village garden. Pray, study, read, do good, keep your screen time low and rest well — and watch the garden flourish.</p>
+      <div class="gd-steps3">
+        <div><b>1</b>Set up your profile</div>
+        <div><b>2</b>Check in once a day</div>
+        <div><b>3</b>Watch your garden grow</div>
+      </div>
+      <p class="gd-note">🔒 Everything is saved on this phone. No sign-up is needed.</p>`,
+  },
+  {
+    id: "profile",
+    nav: "👤 Profile",
+    t: "👤 Set up your profile",
+    h: `<p>The first time you open the app it asks for your name, date of birth and gender. You can change them any time with the 👤 button in the top bar.</p>
+      ${gdList([
+        [
+          "🙋🏻‍♂️",
+          "Your name",
+          "Used in your greeting, for example “Good Morning, Muktadir”.",
+        ],
+        [
+          "🎂",
+          "Date of birth",
+          "Sets your daily sleep goal for your age, and you get a birthday wish on your day. 🎉",
+        ],
+      ])}
+      <button type="button" class="gd-go" data-profile="1">👤 Edit my profile</button>`,
+  },
+  {
+    id: "checkin",
+    nav: "✅ Check-in",
+    t: "✅ Your daily check-in",
+    h: `<p>Tap <b>Check-in</b> at the top. Everything saves by itself, so there is no Save button. Missed a day? Change the date and fill it in. Future dates are not allowed.</p>
+      ${gdList([
+        [
+          "📅",
+          "Date",
+          "Choose which day you are filling in. It starts on today.",
+        ],
+        [
+          "🕌",
+          "Salah",
+          "Tap each prayer you prayed: 🌅 Fajr, ☀️ Dhuhr, 🌤️ Asr, 🌇 Maghrib, 🌙 Isha. Tap again to undo.",
+        ],
+        [
+          "📚",
+          "Study / reading",
+          "Slide to the hours you studied, from 0 to 12 h in steps of 15 minutes.",
+        ],
+        [
+          "📵",
+          "Screen time",
+          "Slide to your phone and screen hours, from 0 to 14 h. The hint below shows how the garden will react.",
+        ],
+        [
+          "📖",
+          "Quran recitation",
+          "Slide to the number of Quran pages you recited, from 0 to 40.",
+        ],
+        [
+          "📕",
+          "Other books · pages",
+          "Type the pages you read, or use −, + and +10. The Quran is not included here.",
+        ],
+        [
+          "😴",
+          "Sleep",
+          "Pick Bedtime and Woke up with AM/PM. The total appears below, with a bar showing how close you are to your goal. Sleeping past midnight is handled, and the night is saved on the day you woke up.",
+        ],
+        [
+          "🍎",
+          "Good deeds / charity",
+          "Use − and + to count your good deeds. Add a short note if you like.",
+        ],
+      ])}
+      <a class="gd-go" href="#/admin" data-go="1">Open Check-in →</a>`,
+  },
+  {
+    id: "garden",
+    nav: "🌳 Garden",
+    t: "🌳 Read your garden",
+    h: `<p>The Garden page shows a village that changes with your habits. The sun, moon and sky follow the real time.</p>
+      ${gdList([
+        [
+          "🌸",
+          "Flower beds",
+          "Each bed is one day. Use 7d, 14d or 30d at the top right of the garden to see more days. Hover or tap a bed to see that day. Today's bed glows softly.",
+        ],
+        [
+          "🕌",
+          "Five prayers, five flowers",
+          "🌷 Fajr tulip · 🌻 Dhuhr sunflower · 🌼 Asr marigold · 🌹 Maghrib rose · 🌙 Isha moon-flower, which glows at night. A missed prayer stays as bare soil.",
+        ],
+        [
+          "🌳",
+          "Knowledge Tree",
+          "Your total study hours grow its trunk and branches, from Seedling to Mighty tree. Recent daily study makes the leaves fuller.",
+        ],
+        ["🍎", "Good deeds", "Every good deed hangs a fruit on the tree."],
+        [
+          "🌊",
+          "Quran River",
+          "Quran pages enrich the river with more fish and water lilies. Recite today and blessed rain falls on the tree 💧",
+        ],
+        [
+          "📵",
+          "Screen time",
+          `A day over ${SCREEN_OK} h grows weeds in that day's bed, and well beyond that its flowers wilt. If your recent days are heavy, leaves turn brown and fall and the clouds turn grey. Low screen time brings butterflies and lush grass 🦋`,
+        ],
+        [
+          "🕒",
+          "Time slider",
+          "Drag the slider under the garden to preview any hour. Tap Live to return to now. By day cows graze. At night foxes, civets, bats, owls and fireflies appear, and the boat lights its lantern 🏮",
+        ],
+        [
+          "🌱",
+          "Sample garden",
+          "Until you log your first day, a sample garden is shown so you can see how yours will look.",
+        ],
+      ])}
+      <a class="gd-go" href="#/" data-go="1">Open the Garden →</a>`,
+  },
+  {
+    id: "score",
+    nav: "💯 Score",
+    t: "💯 How your score works",
+    h: `<p>Every day can earn up to <b>100 points</b>.</p>
+      <div class="gd-pts">
+        ${gdPt("🕌 Each prayer", "up to 50 for all five", "+10")}
+        ${gdPt("📚 Study", "10 per hour, full at 2 hours", "up to +20")}
+        ${gdPt("📖 Quran", "any pages at all", "+10")}
+        ${gdPt("🍎 Good deeds", "at least one", "+10")}
+        ${gdPt(`📵 Screen time within ${SCREEN_OK} h`, "only on days you did something", "+10")}
+      </div>
+      <p>A day with no check-in scores 0. <b>Garden health</b> and the <b>Weekly score</b> are the average of the last 7 days.</p>
+      <p class="gd-note">😴 Sleep and 📕 book pages are tracked in your reports, but they are not part of the score.</p>`,
+  },
+  {
+    id: "reports",
+    nav: "📋 Reports",
+    t: "📋 Reports and progress",
+    h: `<p>Scroll down on the Garden page to find your reports.</p>
+      ${gdList([
+        [
+          "📊",
+          "Top cards",
+          "Garden health ring, prayers today, full-salah streak, study this week, average screen time, good deeds, Quran pages and your Knowledge Tree level.",
+        ],
+        [
+          "🟩",
+          "Salah · last 14 days",
+          "One coloured square per prayer per day. Grey squares are missed prayers.",
+        ],
+        [
+          "📕",
+          "Reading",
+          "Bars of pages read per day, for other books. Switch between 7d, 14d and 30d. 🌸 means you beat the day before, and the dashed line is your 7-day average.",
+        ],
+        [
+          "😴",
+          "Sleep",
+          "Shows your goal for your age, last night's sleep, and a bedtime suggestion for the wake-up time you choose. Ages 6–12 need 9–12 h, 13–17 need 8–10 h, 18–64 need 7–9 h and 65+ need 7–8 h. General guidance, not medical advice.",
+        ],
+        [
+          "📋",
+          "Weekly report card",
+          "Compares the last 7 days with the 7 before. ▲ and ▼ show the change, green is good and red needs attention. It also shows your best day and a sleep summary: average sleep, sleep debt (hours short of your goal), bedtime steadiness, goal nights, average wake-up and longest night. Tap Copy report to share it as text.",
+        ],
+        [
+          "🌿",
+          "Year in the garden",
+          "One dot per day of the year. A darker green dot is a stronger day, and a grey dot means nothing logged. The gold pulsing dot is today, and a ring marks the 1st of each month. Tap or hover a dot to see that day, including your sleep.",
+        ],
+      ])}`,
+  },
+  {
+    id: "data",
+    nav: "💾 Backup",
+    t: "💾 Keep your data safe",
+    h: `${gdList([
+      [
+        "📱",
+        "Saved on this phone",
+        "Every change is saved automatically in this browser. Uninstalling the app or clearing site data erases it.",
+      ],
+      [
+        "⬇️",
+        "Export backup",
+        "Use the Backup card at the bottom of Check-in. It saves a file to your Downloads folder. The card tells you when it is time for a new one.",
+      ],
+      [
+        "⬆️",
+        "Import backup",
+        "Pick a backup file to restore it. Days you already have are kept unless the backup has a newer version.",
+      ],
+      [
+        "🗑️",
+        "Reset all data",
+        "Deletes everything on this phone and cannot be undone. Export a backup first.",
+      ],
+      [
+        "📴",
+        "Works offline",
+        "After the first load, the app opens without internet.",
+      ],
+    ])}`,
+  },
+  {
+    id: "install",
+    nav: "📲 Install",
+    t: "📲 Install it on your phone",
+    h: `${gdList([
+      [
+        "🤖",
+        "Android (Chrome)",
+        "Open the ⋮ menu, then choose Add to Home screen or Install app.",
+      ],
+      [
+        "📱",
+        "iPhone (Safari)",
+        "Tap the Share button, then Add to Home Screen.",
+      ],
+      [
+        "💻",
+        "Computer",
+        "In Chrome or Edge, click the install icon in the address bar.",
+      ],
+      ["🌙", "Dark mode", "Tap 🌙 or ☀️ in the top bar to switch the look."],
+      [
+        "⏱️",
+        "A daily habit",
+        "Check in once at the end of the day. It takes about a minute.",
+      ],
+    ])}`,
+  },
+];
+
+function initGuide() {
+  const btn = $("#guideBtn");
+  if (!btn || $("#plg-guide")) return;
+  const m = document.createElement("div");
+  m.id = "plg-guide";
+  m.className = "gd-modal";
+  m.setAttribute("role", "dialog");
+  m.setAttribute("aria-modal", "true");
+  m.setAttribute("aria-labelledby", "gdTitle");
+  m.innerHTML = `<div class="gd-box">
+    <div class="gd-head">
+      <div class="gd-top">
+        <div><h2 id="gdTitle" class="gd-title">🧭 How to use Life Garden</h2><div class="gd-sub">Everything you need, from A to Z</div></div>
+        <button type="button" class="gd-x" data-x="1" aria-label="Close guide">✕</button>
+      </div>
+      <div class="gd-nav">${GUIDE.map((g, i) => `<button type="button" data-i="${i}">${g.nav}</button>`).join("")}</div>
+    </div>
+    <div class="gd-body">${GUIDE.map((g, i) => `<section class="gd-sec" id="gd-${g.id}"><div class="gd-sh"><span class="gd-num">${i + 1}</span><h3>${g.t}</h3></div>${g.h}</section>`).join("")}</div>
+    <div class="gd-foot"><button type="button" class="btn btn-primary" data-x="1">Got it 🌱</button></div>
+  </div>`;
+  document.body.appendChild(m);
+
+  const body = $(".gd-body", m),
+    nav = $(".gd-nav", m),
+    chips = [...nav.querySelectorAll("button")],
+    secs = [...body.querySelectorAll(".gd-sec")],
+    closeBtn = $(".gd-x", m);
+  let prevOverflow = "",
+    curChip = -1;
+  const isOpen = () => m.classList.contains("open");
+
+  function spy() {
+    const y = body.scrollTop + 60;
+    let cur = 0;
+    secs.forEach((s, i) => {
+      if (s.offsetTop <= y) cur = i;
+    });
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4)
+      cur = secs.length - 1;
+    if (cur === curChip) return;
+    curChip = cur;
+    chips.forEach((c, i) => c.classList.toggle("on", i === cur));
+    const c = chips[cur];
+    nav.scrollLeft = c.offsetLeft - nav.clientWidth / 2 + c.clientWidth / 2;
+  }
+  function open() {
+    if (isOpen()) return;
+    prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    m.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    body.scrollTop = 0;
+    curChip = -1;
+    spy();
+    setTimeout(() => closeBtn.focus(), 30);
+  }
+  function close(refocus = true) {
+    if (!isOpen()) return;
+    m.classList.remove("open");
+    document.body.style.overflow = prevOverflow;
+    btn.setAttribute("aria-expanded", "false");
+    if (refocus) btn.focus();
+  }
+
+  btn.addEventListener("click", open);
+  body.addEventListener("scroll", spy, { passive: true });
+  m.addEventListener("click", (e) => {
+    if (e.target === m || e.target.closest("[data-x]")) return close();
+    const c = e.target.closest("[data-i]");
+    if (c) {
+      const s = secs[+c.dataset.i];
+      if (s)
+        body.scrollTo({
+          top: Math.max(0, s.offsetTop - 4),
+          behavior: "smooth",
+        });
+      return;
+    }
+    if (e.target.closest("[data-go]")) return close(false);
+    if (e.target.closest("[data-profile]")) {
+      close(false);
+      $("#profileBtn")?.click();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!isOpen()) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      return close();
+    }
+    if (e.key !== "Tab") return;
+    const f = [...m.querySelectorAll("button,a[href]")].filter(
+      (x) => x.getClientRects().length,
+    );
+    if (!f.length) return;
+    const first = f[0],
+      last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+}
+
 function renderCharts() {
-  [renderYear, renderReading, renderWeekly, renderBackup].forEach(safe);
+  [renderYear, renderReading, renderSleep, renderWeekly, renderBackup].forEach(
+    safe,
+  );
 }
 function tick() {
   const r = localStorage.getItem(K.data);
@@ -804,6 +1526,7 @@ function tick() {
     renderCharts();
   }
   safe(syncPages);
+  safe(syncSleep);
 }
 (function boot() {
   injectCss();
@@ -811,6 +1534,15 @@ function tick() {
   tick.day = todayKey();
   renderCharts();
   safe(initPages);
+  safe(initSleep);
+  safe(initGuide);
+  $("#slot-sleep")?.addEventListener("change", (e) => {
+    const t = e.target.closest('[data-t="goal"]');
+    if (!t) return;
+    const v = readT(t);
+    if (v) localStorage.setItem(K.wake, v);
+    renderSleep();
+  });
 
   const bind = (sel, fn) => {
     const e = $(sel);

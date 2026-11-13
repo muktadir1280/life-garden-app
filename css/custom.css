@@ -2,3 +2,22 @@
    উদাহরণ (আনকমেন্ট করলে বাগানের উচ্চতা বদলাবে):
    #gardenWrap { height: 480px !important; }
 */
+
+/* Guide বোতাম: ফোনে শুধু 📖, বড় স্ক্রিনে শুধু "Guide" লেখা */
+#guideBtn .gd-tx {
+  display: none;
+}
+@media (max-width: 639px) {
+  #guideBtn {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+}
+@media (min-width: 640px) {
+  #guideBtn .gd-ic {
+    display: none;
+  }
+  #guideBtn .gd-tx {
+    display: inline;
+  }
+}
