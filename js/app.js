@@ -521,6 +521,24 @@ class Garden {
       col: fishColors[i % fishColors.length],
     }));
 
+    // Ducks floating on the river surface (daytime only)
+    const duckColors = [
+      { body: "#fbfbf6", wing: "#e1e6ea", head: "#fbfbf6" }, // white duck
+      { body: "#b9a88f", wing: "#8a7761", head: "#2f7d5b" }, // mallard
+      { body: "#f4ecd8", wing: "#ddd1b4", head: "#f4ecd8" }, // cream duck
+    ];
+    this.ducks = Array.from({ length: 3 }, (_, i) => ({
+      x: 0.3 + i * 0.22 + hash(i, 111) * 0.06,
+      y: 0.5 + hash(i, 112) * 0.28, // relative depth inside river
+      dir: i % 2 === 0 ? 1 : -1,
+      face: i % 2 === 0 ? 1 : -1,
+      v: 0.012 + hash(i, 113) * 0.01,
+      s: 0.85 + hash(i, 114) * 0.3,
+      p: hash(i, 115) * 6.28,
+      bobSpd: 1.1 + hash(i, 116) * 0.8,
+      col: duckColors[i],
+    }));
+
     // Village cows roaming & grazing in the meadow (দিনের বেলা)
     this.cows = [
       {
@@ -852,6 +870,22 @@ class Garden {
       this.isNight = false;
       this.scheduleShift();
     }
+
+    // Ducks drifting along the river surface (see drawDucks)
+    this.ducks.forEach((d) => {
+      const sp = d.v * (0.6 + 0.4 * Math.sin(this.t * 0.4 + d.p));
+      d.x += d.dir * sp * dt;
+      if (d.x > 0.94) {
+        d.x = 0.94;
+        d.dir = -1;
+      } else if (d.x < 0.06) {
+        d.x = 0.06;
+        d.dir = 1;
+      }
+      // now and then turn around in mid-river
+      if (d.x > 0.2 && d.x < 0.8 && Math.random() < dt * 0.03) d.dir *= -1;
+      d.face += (d.dir - d.face) * (1 - Math.exp(-dt * 5)); // smooth turn
+    });
 
     // Update cows walking across the field & stopping to graze (শুধু দিনে)
     this.cows.forEach((c) => {
@@ -1445,7 +1479,7 @@ class Garden {
       });
     }
     ctx.restore();
-
+    this.drawDucks(ry0, rH);
     // Riverbank reeds (কাশবন / নলখাগড়া) swaying gently
     ctx.strokeStyle = hsl(112 - this.wilt * 40, 44, 30);
     ctx.lineWidth = 1.5 * sc;
@@ -1581,6 +1615,74 @@ class Garden {
       x: boatX + lxLocal * Math.cos(tilt) - lyLocal * Math.sin(tilt),
       y: boatY + lxLocal * Math.sin(tilt) + lyLocal * Math.cos(tilt),
     };
+    ctx.restore();
+  }
+
+  /* ---------- Ducks floating on the river (day only, fade out at night) ---------- */
+  drawDucks(ry0, rH) {
+    const { ctx, w, sc, t } = this;
+    const vis = 1 - clamp(this.nightLv / 0.5);
+    if (vis <= 0.02) return;
+    ctx.save();
+    ctx.globalAlpha = vis;
+    ctx.lineCap = "round";
+    this.ducks.forEach((d) => {
+      const s = d.s * sc * 5.8;
+      const x = d.x * w;
+      const y = ry0 + rH * d.y + Math.sin(t * d.bobSpd + d.p) * 0.9 * sc;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(t * 1.1 + d.p) * 0.03);
+      ctx.scale(d.face, 1);
+
+      // ripple ring at the waterline
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 1;
+      ell(ctx, 0.1 * s, 0.4 * s, 2.2 * s, 0.32 * s);
+      ctx.stroke();
+
+      // tail
+      ctx.fillStyle = d.col.body;
+      ctx.beginPath();
+      ctx.moveTo(-1.2 * s, -0.7 * s);
+      ctx.lineTo(-2.1 * s, -1.15 * s);
+      ctx.lineTo(-1.5 * s, -0.1 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // body
+      ell(ctx, 0, -0.3 * s, 1.6 * s, 0.78 * s);
+      ctx.fill();
+
+      // wing
+      ctx.fillStyle = d.col.wing;
+      ell(ctx, -0.25 * s, -0.42 * s, 0.95 * s, 0.42 * s, -0.12);
+      ctx.fill();
+
+      // neck & head
+      const hb = Math.sin(t * 2.4 + d.p) * 0.06 * s; // tiny head bob
+      ctx.fillStyle = d.col.head;
+      ell(ctx, 1.1 * s, -1.0 * s, 0.38 * s, 0.72 * s, 0.3);
+      ctx.fill();
+      ell(ctx, 1.4 * s + hb, -1.75 * s, 0.5 * s, 0.43 * s);
+      ctx.fill();
+
+      // beak
+      ctx.fillStyle = "#f2a53a";
+      ctx.beginPath();
+      ctx.moveTo(1.8 * s + hb, -1.88 * s);
+      ctx.lineTo(2.45 * s + hb, -1.65 * s);
+      ctx.lineTo(1.8 * s + hb, -1.5 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // eye
+      ctx.fillStyle = "#1e293b";
+      ell(ctx, 1.6 * s + hb, -1.85 * s, 0.1 * s, 0.1 * s);
+      ctx.fill();
+
+      ctx.restore();
+    });
     ctx.restore();
   }
 
