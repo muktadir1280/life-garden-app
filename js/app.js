@@ -681,6 +681,92 @@ class Garden {
       flipped: false,
       ...a,
     }));
+    // Goats & hens in the meadow (daytime only, same day/night rules as the cows)
+    this.goats = [
+      {
+        id: 20,
+        x: 0.4,
+        y: 0.345,
+        dir: 1,
+        v: 0.024,
+        s: 0.8,
+        state: "graze",
+        timer: 3,
+        walkP: 0,
+        headDown: 1,
+        coat: "#efe8da",
+        mark: "#8a6a4a",
+      },
+      {
+        id: 21,
+        x: 0.64,
+        y: 0.355,
+        dir: -1,
+        v: 0.027,
+        s: 0.7,
+        state: "walk",
+        timer: 3.5,
+        walkP: 1.3,
+        headDown: 0,
+        coat: "#4b3e34",
+        mark: "#d9cdb8",
+      },
+    ];
+    this.hens = [
+      {
+        id: 30,
+        x: 0.3,
+        y: 0.38,
+        dir: 1,
+        v: 0.03,
+        s: 1.0,
+        state: "peck",
+        timer: 2,
+        walkP: 0,
+        headDown: 1,
+        body: "#f4efe4",
+        wing: "#d9d0bd",
+        tail: "#cfc6b3",
+        comb: "#d9363e",
+      },
+      {
+        id: 31,
+        x: 0.56,
+        y: 0.39,
+        dir: -1,
+        v: 0.033,
+        s: 1.05,
+        state: "walk",
+        timer: 2.5,
+        walkP: 1.1,
+        headDown: 0,
+        body: "#a8582a",
+        wing: "#8a4420",
+        tail: "#3b2a20",
+        comb: "#d9363e",
+      },
+      {
+        id: 32,
+        x: 0.78,
+        y: 0.4,
+        dir: -1,
+        v: 0.028,
+        s: 0.95,
+        state: "idle",
+        timer: 1.5,
+        walkP: 2.2,
+        headDown: 0,
+        body: "#7a6452",
+        wing: "#5d4a3a",
+        tail: "#2c2420",
+        comb: "#d9363e",
+      },
+    ];
+    [...this.goats, ...this.hens].forEach((c) => {
+      c.gone = false;
+      c.goAt = 0;
+      c.comeAt = 0;
+    });
     this.isNight = null; // প্রথম ফ্রেমে ঠিক হবে
     this.nightLv = 0;
     this.eyeGlows = [];
@@ -745,6 +831,8 @@ class Garden {
       });
     set(this.cows);
     set(this.nocturnals);
+    set(this.goats);
+    set(this.hens);
   }
 
   /**
@@ -846,11 +934,7 @@ class Garden {
         f.dir = 1;
       }
       // occasional natural turn in the river
-      if (
-        hash(Math.floor(this.t * 0.5), i + 300) < 0.002 &&
-        f.x > 0.15 &&
-        f.x < 0.85
-      ) {
+      if (f.x > 0.15 && f.x < 0.85 && Math.random() < dt * 0.01) {
         f.dir *= -1;
       }
     }
@@ -862,6 +946,8 @@ class Garden {
       // প্রথমবার: যে সময়, সেই প্রাণীরাই মাঠে
       this.isNight = nightNow > 0.4;
       this.cows.forEach((c) => (c.gone = this.isNight));
+      this.goats.forEach((c) => (c.gone = this.isNight));
+      this.hens.forEach((c) => (c.gone = this.isNight));
       this.nocturnals.forEach((a) => (a.gone = !this.isNight));
     } else if (!this.isNight && nightNow > 0.45) {
       this.isNight = true;
@@ -920,6 +1006,76 @@ class Garden {
       }
       const targetHead = c.state === "graze" ? 1 : 0;
       c.headDown += (targetHead - c.headDown) * (1 - Math.exp(-dt * 4.5));
+    });
+
+    // Goats: walk, stop, graze (daytime only)
+    this.goats.forEach((c) => {
+      if (this.stepEdge(c, dt, !this.isNight)) {
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          const r = Math.random();
+          if (c.state === "walk") {
+            c.state = r < 0.6 ? "graze" : "idle";
+            c.timer = 2.5 + Math.random() * 3;
+          } else if (c.state === "graze") {
+            c.state = r < 0.7 ? "walk" : "idle";
+            c.timer = 2 + Math.random() * 3.5;
+            if (c.state === "walk" && Math.random() < 0.4) c.dir *= -1;
+          } else {
+            c.state = r < 0.6 ? "walk" : "graze";
+            c.timer = 2 + Math.random() * 3;
+          }
+        }
+        if (c.state === "walk") {
+          c.x += c.dir * c.v * dt;
+          c.walkP += dt * 8;
+          if (c.x > 0.93) {
+            c.x = 0.93;
+            c.dir = -1;
+          }
+          if (c.x < 0.07) {
+            c.x = 0.07;
+            c.dir = 1;
+          }
+        }
+      }
+      c.headDown +=
+        ((c.state === "graze" ? 1 : 0) - c.headDown) * (1 - Math.exp(-dt * 5));
+    });
+
+    // Hens: short walks, then peck the ground (daytime only)
+    this.hens.forEach((c) => {
+      if (this.stepEdge(c, dt, !this.isNight)) {
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          const r = Math.random();
+          if (c.state === "walk") {
+            c.state = r < 0.7 ? "peck" : "idle";
+            c.timer = 1.5 + Math.random() * 2.5;
+          } else {
+            c.state = r < 0.5 ? "walk" : "peck";
+            c.timer =
+              c.state === "walk"
+                ? 1 + Math.random() * 2
+                : 1.5 + Math.random() * 2.5;
+            if (c.state === "walk" && Math.random() < 0.4) c.dir *= -1;
+          }
+        }
+        if (c.state === "walk") {
+          c.x += c.dir * c.v * dt;
+          c.walkP += dt * 12;
+          if (c.x > 0.93) {
+            c.x = 0.93;
+            c.dir = -1;
+          }
+          if (c.x < 0.07) {
+            c.x = 0.07;
+            c.dir = 1;
+          }
+        }
+      }
+      c.headDown +=
+        ((c.state === "peck" ? 1 : 0) - c.headDown) * (1 - Math.exp(-dt * 6));
     });
 
     // শেয়াল ও গন্ধগোকুল: হাঁটে → থামে → এদিক-ওদিক তাকায় / মাটি শোঁকে (শুধু রাতে)
@@ -1009,6 +1165,8 @@ class Garden {
     this.drawGround();
     this.drawRiverAndBoat();
     this.drawCows();
+    this.drawGoats();
+    this.drawHens();
     this.drawNightAnimals();
     this.drawTree();
     this.drawFx(dt);
@@ -1685,7 +1843,234 @@ class Garden {
     });
     ctx.restore();
   }
+  /* ---------- Goats in the meadow (day only) ---------- */
+  drawGoats() {
+    const { ctx, w, h, hz, sc, t } = this;
+    const list = this.goats.filter((c) => !c.gone).sort((a, b) => a.y - b.y);
+    list.forEach((c) => {
+      const cx = c.x * w,
+        cy = hz + (h - hz) * c.y,
+        s = c.s * sc * 0.95;
+      const moving =
+        c.state === "walk" || c.state === "enter" || c.state === "leave";
+      const swing = moving ? Math.sin(c.walkP) * 0.42 : 0;
+      const bob = moving ? Math.abs(Math.sin(c.walkP)) * 1.2 * s : 0;
+      const tail = Math.sin(t * 5 + c.id) * 0.2;
 
+      ctx.save();
+      ctx.translate(cx, cy - bob);
+      ctx.scale(c.dir, 1);
+      ctx.lineCap = "round";
+
+      // ground shadow
+      ctx.fillStyle = "rgba(0,0,0,0.16)";
+      ell(ctx, 0, 12 * s + bob, 15 * s, 3.4 * s);
+      ctx.fill();
+
+      const leg = (lx, ang, far) => {
+        ctx.save();
+        ctx.translate(lx * s, 3 * s);
+        ctx.rotate(ang);
+        ctx.lineWidth = 2.2 * s;
+        ctx.strokeStyle = c.coat;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 8.5 * s);
+        ctx.stroke();
+        if (far) {
+          ctx.strokeStyle = "rgba(0,0,0,0.25)";
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#2d241e";
+        ctx.fillRect(-1.2 * s, 7.4 * s, 2.4 * s, 1.6 * s); // hoof
+        ctx.restore();
+      };
+      leg(-8, -swing, true);
+      leg(8, swing, true);
+
+      // short upturned tail
+      ctx.save();
+      ctx.translate(-11 * s, -3 * s);
+      ctx.rotate(-0.6 + tail);
+      ctx.strokeStyle = c.coat;
+      ctx.lineWidth = 2.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -5 * s);
+      ctx.stroke();
+      ctx.restore();
+
+      // body + patch
+      ctx.fillStyle = c.coat;
+      ell(ctx, 0, 0, 12 * s, 6 * s);
+      ctx.fill();
+      ctx.fillStyle = c.mark;
+      ell(ctx, -3 * s, -1.5 * s, 4.5 * s, 2.8 * s, 0.2);
+      ctx.fill();
+
+      leg(-9, swing, false);
+      leg(8.5, -swing, false);
+
+      // neck & head (lowers when grazing)
+      const rot =
+        c.headDown * 1.3 +
+        (c.state === "graze" ? Math.sin(t * 7 + c.id) * 0.04 : 0);
+      ctx.save();
+      ctx.translate(9 * s, -2 * s);
+      ctx.rotate(rot);
+      // neck
+      ctx.strokeStyle = c.coat;
+      ctx.lineWidth = 4.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(0, 1 * s);
+      ctx.lineTo(7 * s, -8 * s);
+      ctx.stroke();
+      // horn (swept back)
+      ctx.strokeStyle = "#d8cdb2";
+      ctx.lineWidth = 1.3 * s;
+      ctx.beginPath();
+      ctx.moveTo(7.3 * s, -11.3 * s);
+      ctx.quadraticCurveTo(6 * s, -15.5 * s, 1.8 * s, -15.8 * s);
+      ctx.stroke();
+      // head
+      ctx.fillStyle = c.coat;
+      ell(ctx, 8.5 * s, -9.5 * s, 4.2 * s, 2.7 * s, 0.45);
+      ctx.fill();
+      // ear
+      ctx.fillStyle = c.mark;
+      ell(ctx, 5.4 * s, -10.6 * s, 2.6 * s, 1 * s, -0.45);
+      ctx.fill();
+      // muzzle
+      ctx.fillStyle = "#dcc7b2";
+      ell(ctx, 12 * s, -8.3 * s, 1.9 * s, 1.6 * s, 0.45);
+      ctx.fill();
+      // beard
+      ctx.fillStyle = c.mark;
+      ctx.beginPath();
+      ctx.moveTo(9.6 * s, -7.4 * s);
+      ctx.lineTo(8.8 * s, -4.4 * s);
+      ctx.lineTo(11 * s, -6.6 * s);
+      ctx.closePath();
+      ctx.fill();
+      // eye
+      ctx.fillStyle = "#1e1b18";
+      ell(ctx, 8.6 * s, -10.3 * s, 0.7 * s, 0.7 * s);
+      ctx.fill();
+      ctx.restore();
+
+      // grass tuft at the mouth while grazing
+      if (c.headDown > 0.75) {
+        const gx = 20 * s,
+          gy = 11.5 * s;
+        ctx.strokeStyle = hsl(118 - this.wilt * 40, 50, 32);
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(gx - 2 * s, gy);
+        ctx.lineTo(gx - 3.5 * s, gy - 4 * s);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 1 * s, gy - 4.5 * s);
+        ctx.moveTo(gx + 2 * s, gy);
+        ctx.lineTo(gx + 3.5 * s, gy - 3.5 * s);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+
+  /* ---------- Hens pecking in the meadow (day only) ---------- */
+  drawHens() {
+    const { ctx, w, h, hz, sc, t } = this;
+    const list = this.hens.filter((c) => !c.gone).sort((a, b) => a.y - b.y);
+    list.forEach((c) => {
+      const cx = c.x * w,
+        cy = hz + (h - hz) * c.y,
+        s = c.s * sc;
+      const moving =
+        c.state === "walk" || c.state === "enter" || c.state === "leave";
+      const step = moving ? Math.sin(c.walkP) * 0.5 : 0;
+      const bob = moving ? Math.abs(Math.sin(c.walkP)) * 0.6 * s : 0;
+      const peck = c.headDown * Math.abs(Math.sin(t * 5 + c.id * 2));
+      const rot = peck * 1.65 + (moving ? Math.sin(c.walkP * 2) * 0.1 : 0);
+
+      ctx.save();
+      ctx.translate(cx, cy - bob);
+      ctx.scale(c.dir, 1);
+      ctx.lineCap = "round";
+
+      // ground shadow
+      ctx.fillStyle = "rgba(0,0,0,0.16)";
+      ell(ctx, 0, 6.3 * s + bob, 6.5 * s, 1.5 * s);
+      ctx.fill();
+
+      // legs
+      const leg = (lx, ang) => {
+        ctx.save();
+        ctx.translate(lx * s, 2.4 * s);
+        ctx.rotate(ang);
+        ctx.strokeStyle = "#e0a030";
+        ctx.lineWidth = Math.max(1, 1 * s);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 3.7 * s);
+        ctx.lineTo(1.5 * s, 3.7 * s);
+        ctx.stroke();
+        ctx.restore();
+      };
+      leg(-1.2, -step);
+      leg(1.8, step);
+
+      // tail feathers
+      ctx.fillStyle = c.tail;
+      ell(ctx, -6 * s, -2.6 * s, 3.3 * s, 2 * s, -0.8);
+      ctx.fill();
+      ell(ctx, -6.4 * s, -1.2 * s, 3 * s, 1.6 * s, -0.4);
+      ctx.fill();
+
+      // body + wing
+      ctx.fillStyle = c.body;
+      ell(ctx, 0, 0, 6.2 * s, 4.4 * s);
+      ctx.fill();
+      ctx.fillStyle = c.wing;
+      ell(ctx, -0.8 * s, 0.5 * s, 3.7 * s, 2.4 * s, 0.15);
+      ctx.fill();
+
+      // neck & head (dips when pecking)
+      ctx.save();
+      ctx.translate(4 * s, -0.8 * s);
+      ctx.rotate(rot);
+      ctx.fillStyle = c.body;
+      ell(ctx, 1.2 * s, -2.6 * s, 1.8 * s, 3.2 * s, -0.2);
+      ctx.fill();
+      ell(ctx, 2.5 * s, -5.5 * s, 2 * s, 1.8 * s);
+      ctx.fill();
+      // comb
+      ctx.fillStyle = c.comb;
+      ell(ctx, 1.4 * s, -7 * s, 0.8 * s, 0.8 * s);
+      ctx.fill();
+      ell(ctx, 2.2 * s, -7.3 * s, 0.95 * s, 0.95 * s);
+      ctx.fill();
+      ell(ctx, 3.1 * s, -7.1 * s, 0.85 * s, 0.85 * s);
+      ctx.fill();
+      // wattle
+      ell(ctx, 4 * s, -3.9 * s, 0.7 * s, 1.1 * s);
+      ctx.fill();
+      // beak
+      ctx.fillStyle = "#f0a935";
+      ctx.beginPath();
+      ctx.moveTo(4.1 * s, -5.6 * s);
+      ctx.lineTo(6 * s, -4.9 * s);
+      ctx.lineTo(4.1 * s, -4.3 * s);
+      ctx.closePath();
+      ctx.fill();
+      // eye
+      ctx.fillStyle = "#1e1b18";
+      ell(ctx, 3.3 * s, -5.9 * s, 0.45 * s, 0.45 * s);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    });
+  }
   /* ---------- Grazing & Walking Cows in the Meadow ---------- */
   drawCows() {
     const { ctx, w, h, hz, sc, t } = this;
