@@ -2995,8 +2995,8 @@ function renderPublic(map, ws, st) {
     </div>
     ${card("🕌", "Prayers today", `${prayerCount(ws.today)}<span class="text-base text-slate-400">/5</span>`, ws.today.logged ? "logged today" : "not logged yet")}
     ${card("🔥", "Full‑salah streak", `${ws.streak} <span class="text-base text-slate-400">day${ws.streak === 1 ? "" : "s"}</span>`, "all five prayers")}
-    ${card("📚", "Study this week", `${ws.study.toFixed(1)} <span class="text-base text-slate-400">h</span>`, `${st.totalStudy.toFixed(0)} h all‑time`)}
-    ${card("📵", "Avg screen time", ws.avgScreen ? `${ws.avgScreen.toFixed(1)} <span class="text-base text-slate-400">h/day</span>` : "—", ws.avgScreen > CONFIG.screenOk ? "weeds are growing" : "meadow is clean")}
+    ${card("📚", "Study this week", hoursToText(ws.study), `${hoursToText(st.totalStudy)} all‑time`)}
+    ${card("📵", "Avg screen time", ws.avgScreen ? `${hoursToText(ws.avgScreen)} <span class="text-base text-slate-400">/day</span>` : "—", ws.avgScreen > CONFIG.screenOk ? "weeds are growing" : "meadow is clean")}
     ${card("🍎", "Good deeds (7d)", ws.deeds, "fruits on the tree")}
     ${card("📖", "Quran pages (7d)", ws.quran, "water & fish in the river")}
     ${card("🌳", "Knowledge Tree", level, `${Math.round(st.g * 100)}% grown`)}`;
@@ -3166,10 +3166,23 @@ function syncForm() {
   $("#note").value = d.note;
   labels();
 }
+function hoursToText(h) {
+  const total = Math.round((Number(h) || 0) * 60);
+  const hh = Math.floor(total / 60);
+  const mm = total % 60;
+  if (total === 0) return "0 m";
+  if (hh === 0) return `${mm} m`;
+  if (mm === 0) return `${hh} h`;
+  return `${hh} h ${mm} m`;
+}
 function labels() {
   const d = app.draft;
   sliders.forEach(
-    (s) => ($("#out-" + s.id).textContent = `${d[s.id]} ${s.unit}`),
+    (s) =>
+      ($("#out-" + s.id).textContent =
+        s.id === "study" || s.id === "screen"
+          ? hoursToText(d[s.id])
+          : `${d[s.id]} ${s.unit}`),
   );
   const sc = d.screen;
   $("#hint-screen").textContent =

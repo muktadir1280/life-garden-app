@@ -224,7 +224,7 @@ function describe(k) {
   const d = info(days[k]);
   const sl = d.sleep ? ` · 😴 ${fmtDur(d.sleep)}` : "";
   if (!d.logged) return `${head} · nothing logged${sl}`;
-  return `${head} · 🕌 ${d.prayers}/5 · 📚 ${+d.study.toFixed(2)} h · 📵 ${+d.screen.toFixed(2)} h · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}${sl}`;
+  return `${head} · 🕌 ${d.prayers}/5 · 📚 ${fmtDur(d.study * 60)} · 📵 ${fmtDur(d.screen * 60)} · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}${sl}`;
 }
 
 /* ---------- styles (নিজস্ব CSS, tailwind বদলাতে হবে না) ---------- */
@@ -649,6 +649,14 @@ function delta(cur, prev, upGood = true, dec = 0) {
     v = dec ? Math.round(Math.abs(d) * 10) / 10 : Math.round(Math.abs(d));
   return `<span class="${up === upGood ? "plg-up" : "plg-down"}">${up ? "▲" : "▼"} ${v}</span> <span class="plg-same">vs previous 7 days</span>`;
 }
+function deltaT(cur, prev, upGood = true) {
+  if (cur == null || prev == null) return "";
+  const d = cur - prev;
+  if (Math.abs(d) < 0.05)
+    return `<span class="plg-same">＝ same as previous 7 days</span>`;
+  const up = d > 0;
+  return `<span class="${up === upGood ? "plg-up" : "plg-down"}">${up ? "▲" : "▼"} ${fmtDur(Math.abs(d) * 60)}</span> <span class="plg-same">vs previous 7 days</span>`;
+}
 let weekText = "";
 function renderWeekly() {
   const el = $("#slot-weekly");
@@ -678,7 +686,7 @@ function renderWeekly() {
   const screenTxt =
     cur.screenAvg == null
       ? "—"
-      : `${r1(cur.screenAvg)} <span class="plg-s">h/day</span>`;
+      : `${fmtDur(cur.screenAvg * 60)} <span class="plg-s">/day</span>`;
   const gm = sleepGoal().goal * 60;
   const sd = cur.sleepN ? sleepDelta(cur.sleepAvg, prev.sleepAvg) : "";
   const steady =
@@ -738,8 +746,8 @@ function renderWeekly() {
     </div>
     <div class="plg-tiles t3">
       ${tile("🕌 Salah", `${cur.prayers}<span class="plg-s">/35</span>`, `${plural(cur.full, "full day")} · ${delta(cur.prayers, prev.prayers)}`)}
-      ${tile("📚 Study", `${r1(cur.study)} <span class="plg-s">h</span>`, `avg ${r1(cur.study / 7)} h/day · ${delta(cur.study, prev.study, true, 1)}`)}
-      ${tile("📵 Screen time", screenTxt, `lower is better · ${delta(cur.screenAvg, prev.screenAvg, false, 1)}`)}
+      ${tile("📚 Study", fmtDur(cur.study * 60), `avg ${fmtDur((cur.study / 7) * 60)}/day · ${deltaT(cur.study, prev.study, true)}`)}
+      ${tile("📵 Screen time", screenTxt, `lower is better · ${deltaT(cur.screenAvg, prev.screenAvg, false)}`)}
       ${tile("🍎 Good deeds", cur.deeds, delta(cur.deeds, prev.deeds))}
       ${tile("📖 Quran pages", cur.quran, delta(cur.quran, prev.quran))}
       ${tile("📕 Book pages", cur.pages, delta(cur.pages, prev.pages))}
@@ -749,8 +757,8 @@ function renderWeekly() {
     `Life Garden — weekly report (${range})`,
     `Garden score: ${pct}%`,
     `Salah: ${cur.prayers}/35 (${plural(cur.full, "full day")})`,
-    `Study: ${r1(cur.study)} h`,
-    `Screen time: ${cur.screenAvg == null ? "—" : r1(cur.screenAvg) + " h/day"}`,
+    `Study: ${fmtDur(cur.study * 60)}`,
+    `Screen time: ${cur.screenAvg == null ? "—" : fmtDur(cur.screenAvg * 60) + "/day"}`,
     `Good deeds: ${cur.deeds}`,
     `Quran pages: ${cur.quran}`,
     `Book pages: ${cur.pages}`,
@@ -1335,7 +1343,7 @@ const GUIDE = [
         [
           "📋",
           "Weekly report card",
-          "Compares the last 7 days with the 7 before. ▲ and ▼ show the change, green is good and red needs attention. It also shows your best day and a sleep summary: average sleep, sleep debt (hours short of your goal), bedtime steadiness, goal nights, average wake-up and longest night. Tap Copy report to share it as text.",
+          "Compares the last 7 days with the 7 before. ▲ and ▼ show the change, green is good and red needs attention. It also shows your best day and a sleep summary: average sleep, sleep debt (hours short of your goal), bedtime steadiness, goal nights, average wake-up and longest night. Tap Copy report to share it as text. Every 7 days the app reminds you when a new report is ready, until you open it.",
         ],
         [
           "🌿",
@@ -1513,6 +1521,169 @@ function initGuide() {
   });
 }
 
+/* ---------- 8) PICKERS: date opens on click, sliders move only by dragging the thumb ---------- */
+function initPickers() {
+  if (document.getElementById("plg-picker-css")) return;
+  const st = document.createElement("style");
+  st.id = "plg-picker-css";
+  st.textContent =
+    "#date{cursor:pointer}" + "#study,#screen,#quran{touch-action:pan-y}";
+  document.head.appendChild(st);
+
+  // 1) date: a click anywhere in the box opens the calendar (mouse devices only)
+  const dt = $("#date");
+  if (dt && typeof dt.showPicker === "function") {
+    dt.addEventListener("click", (e) => {
+      if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      const r = dt.getBoundingClientRect();
+      if (e.clientX > r.right - 40) return; // the native icon handles itself
+      try {
+        dt.showPicker();
+      } catch (err) {}
+    });
+  }
+
+  // 2) sliders: ignore any gesture that does not start on the thumb
+  const IDS = ["study", "screen", "quran"];
+  const THUMB = 8,
+    REACH = 24;
+  let guard = null,
+    clearT = 0;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const el = e.target;
+      if (!el || el.type !== "range" || !IDS.includes(el.id)) return;
+      clearTimeout(clearT);
+      const r = el.getBoundingClientRect();
+      const min = +el.min || 0,
+        max = +el.max || 100;
+      const f = max > min ? (el.value - min) / (max - min) : 0;
+      const tx = THUMB + f * (r.width - THUMB * 2);
+      const near = Math.abs(e.clientX - r.left - tx) <= REACH;
+      guard = near ? null : { el, val: el.value };
+    },
+    true,
+  );
+  const release = () => {
+    clearTimeout(clearT);
+    clearT = setTimeout(() => (guard = null), 350);
+  };
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  document.addEventListener(
+    "input",
+    (e) => {
+      if (!guard || e.target !== guard.el) return;
+      e.stopImmediatePropagation();
+      guard.el.value = guard.val;
+    },
+    true,
+  );
+}
+
+/* ---------- 9) WEEKLY REPORT PROMPT: after 7 days, ask to view the report until the button is pressed ---------- */
+function initReportPrompt() {
+  if (document.getElementById("plg-report")) return;
+  const KEY = "plg-report-seen";
+  const today = todayKey();
+  const seen = localStorage.getItem(KEY);
+  // first run (or bad value): start counting from today, no modal now
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(seen || "") || seen > today) {
+    localStorage.setItem(KEY, today);
+    return;
+  }
+  const gap = Math.round((parseKey(today) - parseKey(seen)) / 864e5);
+  if (gap < 7) return;
+  if (!Object.values(days).some((r) => info(r).logged)) return;
+
+  const st = document.createElement("style");
+  st.id = "plg-report-css";
+  st.textContent =
+    ".rp-modal{position:fixed;inset:0;z-index:66;display:none;align-items:center;justify-content:center;padding:1rem;background:rgba(15,23,42,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}" +
+    ".rp-modal.open{display:flex}" +
+    ".rp-box{position:relative;width:100%;max-width:380px;text-align:center;padding:1.6rem 1.3rem 1.3rem;border-radius:1.5rem;background:#fff;color:#0f172a;border:1px solid rgba(15,23,42,.1);box-shadow:0 25px 60px rgba(0,0,0,.35)}" +
+    ".dark .rp-box{background:#0f172a;color:#f1f5f9;border-color:rgba(255,255,255,.12)}" +
+    ".rp-x{position:absolute;top:.6rem;right:.6rem;width:2rem;height:2rem;border:0;border-radius:50%;background:rgba(100,116,139,.15);color:inherit;font-size:1rem;cursor:pointer}" +
+    ".rp-ic{font-size:2.6rem;line-height:1}" +
+    ".rp-t{margin:.6rem 0 .3rem;font-size:1.3rem;font-weight:800}" +
+    ".rp-p{margin:0 0 1.1rem;font-size:14px;line-height:1.55;color:#64748b}" +
+    ".dark .rp-p{color:#94a3b8}" +
+    ".rp-go{display:block;width:100%;padding:.7rem 1rem;border:0;border-radius:14px;background:#10b981;color:#fff;font-size:15px;font-weight:800;cursor:pointer}" +
+    "#slot-weekly{scroll-margin-top:72px}";
+  document.head.appendChild(st);
+
+  const m = document.createElement("div");
+  m.id = "plg-report";
+  m.className = "rp-modal";
+  m.setAttribute("role", "dialog");
+  m.setAttribute("aria-modal", "true");
+  m.setAttribute("aria-labelledby", "rpTitle");
+  m.innerHTML = `<div class="rp-box">
+    <button type="button" class="rp-x" data-x="1" aria-label="Close">✕</button>
+    <div class="rp-ic">📋</div>
+    <h2 id="rpTitle" class="rp-t">Your weekly report is ready</h2>
+    <p class="rp-p">A new week has passed. See how your garden grew over the last 7 days.</p>
+    <button type="button" class="rp-go" data-view="1">View report</button>
+  </div>`;
+  document.body.appendChild(m);
+
+  let prevOv = "";
+  const isOpen = () => m.classList.contains("open");
+  function open() {
+    if (isOpen()) return;
+    prevOv = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    m.classList.add("open");
+    setTimeout(() => $(".rp-go", m).focus(), 30);
+  }
+  function close() {
+    if (!isOpen()) return;
+    m.classList.remove("open");
+    document.body.style.overflow = prevOv;
+  }
+  function view() {
+    localStorage.setItem(KEY, todayKey());
+    close();
+    const go = () =>
+      $("#slot-weekly")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (location.hash.startsWith("#/admin")) {
+      location.hash = "#/";
+      setTimeout(go, 300);
+    } else setTimeout(go, 60);
+  }
+  m.addEventListener("click", (e) => {
+    if (e.target.closest("[data-view]")) return view();
+    if (e.target === m || e.target.closest("[data-x]")) close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!isOpen()) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      return close();
+    }
+    if (e.key !== "Tab") return;
+    const f = [...m.querySelectorAll("button")];
+    const first = f[0],
+      last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  // wait a moment so the profile popup (if any) has opened; then skip if it is open
+  setTimeout(() => {
+    const pm = $("#profileModal");
+    if (pm && !pm.classList.contains("hidden")) return;
+    if ($("#plg-guide")?.classList.contains("open")) return;
+    open();
+  }, 700);
+}
+
 function renderCharts() {
   [renderYear, renderReading, renderSleep, renderWeekly, renderBackup].forEach(
     safe,
@@ -1536,6 +1707,8 @@ function tick() {
   safe(initPages);
   safe(initSleep);
   safe(initGuide);
+  safe(initPickers);
+  safe(initReportPrompt);
   $("#slot-sleep")?.addEventListener("change", (e) => {
     const t = e.target.closest('[data-t="goal"]');
     if (!t) return;
