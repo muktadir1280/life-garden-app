@@ -3072,7 +3072,7 @@ function showTip(day, cx, cy) {
   const wr = $("#gardenWrap").getBoundingClientRect(),
     dt = new Date(day.date + "T12:00");
   tip.innerHTML = `<b>${dt.toLocaleDateString("en-GB", { weekday: "long", month: "short", day: "numeric" })}</b><br>
-    ${day.logged ? `🕌 ${prayerCount(day)}/5 prayers<br>📚 ${day.study} h study · 📵 ${day.screen} h screen<br>🍎 ${day.deeds} deeds · 📖 ${day.quran} pages` : "Nothing logged"}`;
+        ${day.logged ? `🕌 ${prayerCount(day)}/5 prayers<br>📚 ${hoursToText(day.study)} study · 📵 ${hoursToText(day.screen)} screen<br>🍎 ${day.deeds} deeds · 📖 ${day.quran} pages` : "Nothing logged"}`;
   show(tip, true);
   tip.style.left =
     Math.min(wr.width - tip.offsetWidth - 8, Math.max(8, cx - wr.left + 14)) +
