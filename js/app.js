@@ -81,8 +81,14 @@ function normalize(raw, date) {
     logged:
       !!raw &&
       !(
-        (raw.sleepStart || raw.sleepEnd) &&
-        isBlankDay({ ...raw, sleepStart: "", sleepEnd: "" })
+        (raw.sleepStart || raw.sleepEnd || raw.rest) &&
+        isBlankDay({
+          ...raw,
+          sleepStart: "",
+          sleepEnd: "",
+          rest: false,
+          prayers: raw.rest ? {} : raw.prayers,
+        })
       ),
     prayers,
     study: +raw?.study || 0,
@@ -90,6 +96,7 @@ function normalize(raw, date) {
     deeds: +raw?.deeds || 0,
     quran: +raw?.quran || 0,
     note: raw?.note || "",
+    rest: raw?.rest === true,
   };
 }
 const prayerCount = (d) => PRAYERS.filter((p) => d.prayers[p.id]).length;
@@ -145,9 +152,12 @@ function weekStats(map) {
   const keys = lastKeys(120).reverse();
   let streak = 0,
     i = 0;
-  if (prayerCount(normalize(map[keys[0]], keys[0])) < 5) i = 1;
+  const t0 = normalize(map[keys[0]], keys[0]);
+  if (!t0.rest && prayerCount(t0) < 5) i = 1;
   for (; i < keys.length; i++) {
-    if (prayerCount(normalize(map[keys[i]], keys[i])) === 5) streak++;
+    const dk = normalize(map[keys[i]], keys[i]);
+    if (dk.rest) continue;
+    if (prayerCount(dk) === 5) streak++;
     else break;
   }
   return {
@@ -212,6 +222,7 @@ const isBlankDay = (r) =>
     !(+r.pages > 0) &&
     !r.sleepStart &&
     !r.sleepEnd &&
+    !r.rest &&
     !String(r.note || "").trim());
 
 class LocalAdapter {
@@ -252,6 +263,7 @@ class LocalAdapter {
   async saveDay(day) {
     const all = this._read();
     const merged = { ...all[day.date], ...day, updatedAt: Date.now() };
+    if (!merged.rest) delete merged.rest;
     if (isBlankDay(merged)) delete all[day.date];
     else all[day.date] = merged;
     localStorage.setItem(LS.data, JSON.stringify(all));
@@ -2736,10 +2748,13 @@ class Garden {
         fy = y + ((k % 2) * 5 + hash(ds, k + 9) * 4) * s;
       const key = day.date + p.id;
       let a = this.anim.get(key) ?? 0;
-      a += ((day.prayers[p.id] ? 1 : 0) - a) * (this.ease || 0.03);
+      a +=
+        ((day.rest ? 0 : day.prayers[p.id] ? 1 : 0) - a) * (this.ease || 0.03);
       this.anim.set(key, a);
       if (a < 0.985) {
-        ctx.fillStyle = `rgba(110,76,48,${(1 - a) * 0.8})`;
+        ctx.fillStyle = day.rest
+          ? `rgba(236,150,190,${(1 - a) * 0.6})`
+          : `rgba(110,76,48,${(1 - a) * 0.8})`;
         ell(ctx, fx, fy, 5 * s, 2.5 * s);
         ctx.fill();
       }
@@ -2954,7 +2969,7 @@ function refresh() {
   const ws = weekStats(map);
   $("#garden").setAttribute(
     "aria-label",
-    `Village garden: ${prayerCount(ws.today)} of 5 prayers today, ${st.fruits} good deeds, ${st.totalStudy.toFixed(0)} study hours in total.`,
+    `Village garden: ${ws.today.rest ? "rest day, no prayers due" : `${prayerCount(ws.today)} of 5 prayers today`},${st.fruits} good deeds, ${st.totalStudy.toFixed(0)} study hours in total.`,
   );
   $$("#rangeChips .rchip").forEach((b) =>
     b.classList.toggle("active", +b.dataset.range === app.range),
@@ -2993,7 +3008,7 @@ function renderPublic(map, ws, st) {
       </div>
            <div><div class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Garden health</div><div class="text-xs text-slate-500 dark:text-slate-400">7‑day average of salah, study, Quran, deeds &amp; screen time</div></div>
     </div>
-    ${card("🕌", "Prayers today", `${prayerCount(ws.today)}<span class="text-base text-slate-400">/5</span>`, ws.today.logged ? "logged today" : "not logged yet")}
+    ${ws.today.rest ? card("🕌", "Prayers today", "Rest day", "excused from prayer") : card("🕌", "Prayers today", `${prayerCount(ws.today)}<span class="text-base text-slate-400">/5</span>`, ws.today.logged ? "logged today" : "not logged yet")}
     ${card("🔥", "Full‑salah streak", `${ws.streak} <span class="text-base text-slate-400">day${ws.streak === 1 ? "" : "s"}</span>`, "all five prayers")}
     ${card("📚", "Study this week", hoursToText(ws.study), `${hoursToText(st.totalStudy)} all‑time`)}
     ${card("📵", "Avg screen time", ws.avgScreen ? `${hoursToText(ws.avgScreen)} <span class="text-base text-slate-400">/day</span>` : "—", ws.avgScreen > CONFIG.screenOk ? "weeds are growing" : "meadow is clean")}
@@ -3009,9 +3024,10 @@ function renderPublic(map, ws, st) {
       (p) =>
         `<div class="text-xs font-bold text-slate-500">${p.name}</div>` +
         days
-          .map(
-            (d) =>
-              `<div title="${d.date} · ${p.name}" class="aspect-square rounded-md ${d.prayers[p.id] ? "" : "bg-slate-200/80 dark:bg-slate-700/50"}" ${d.prayers[p.id] ? `style="background:${p.color}"` : ""}></div>`,
+          .map((d) =>
+            d.rest
+              ? `<div title="${d.date} · Rest day" class="aspect-square rounded-md" style="background:rgba(244,114,182,.3)"></div>`
+              : `<div title="${d.date} · ${p.name}" class="aspect-square rounded-md ${d.prayers[p.id] ? "" : "bg-slate-200/80 dark:bg-slate-700/50"}" ${d.prayers[p.id] ? `style="background:${p.color}"` : ""}></div>`,
           )
           .join(""),
     ).join("")}
@@ -3072,7 +3088,7 @@ function showTip(day, cx, cy) {
   const wr = $("#gardenWrap").getBoundingClientRect(),
     dt = new Date(day.date + "T12:00");
   tip.innerHTML = `<b>${dt.toLocaleDateString("en-GB", { weekday: "long", month: "short", day: "numeric" })}</b><br>
-        ${day.logged ? `🕌 ${prayerCount(day)}/5 prayers<br>📚 ${hoursToText(day.study)} study · 📵 ${hoursToText(day.screen)} screen<br>🍎 ${day.deeds} deeds · 📖 ${day.quran} pages` : "Nothing logged"}`;
+  ${day.logged ? `${day.rest ? "🌸 Rest day" : `🕌 ${prayerCount(day)}/5 prayers`}<br>📚 ${hoursToText(day.study)} study · 📵 ${hoursToText(day.screen)} screen<br>🍎 ${day.deeds} deeds · 📖 ${day.quran} pages` : day.rest ? "🌸 Rest day" : "Nothing logged"}`;
   show(tip, true);
   tip.style.left =
     Math.min(wr.width - tip.offsetWidth - 8, Math.max(8, cx - wr.left + 14)) +
@@ -3128,10 +3144,26 @@ $("#prayerChips").innerHTML = PRAYERS.map(
   <span class="text-xl">${p.icon}</span>${p.name}</div></label>`,
 ).join("");
 
+const restWrap = document.createElement("div");
+restWrap.id = "restWrap";
+restWrap.className = "hidden";
+restWrap.innerHTML = `<label class="rd-row"><input type="checkbox" id="restDay" class="sr-only"><span class="rd-sw" aria-hidden="true"></span><span><b>🌸 Rest day</b><small>Excused from prayer</small></span></label>`;
+$("#prayerChips").after(restWrap);
+function syncRest() {
+  const d = app.draft;
+  const g = (getProfile() || {}).gender;
+  const can = g === "female" || g === "other" || !!(d && d.rest);
+  show(restWrap, can);
+  const on = !!(d && d.rest);
+  $("#restDay").checked = on;
+  $("#prayerChips").classList.toggle("rd-off", on);
+  $$("[data-prayer]").forEach((c) => (c.disabled = on));
+}
 function blankDraft(date) {
   return {
     date,
     prayers: Object.fromEntries(PRAYERS.map((p) => [p.id, false])),
+    rest: false,
     study: 0,
     screen: 0,
     deeds: 0,
@@ -3149,6 +3181,7 @@ function loadDraft(date) {
     deeds: n.deeds,
     quran: n.quran,
     note: n.note,
+    rest: n.rest,
   };
   $("#date").value = date;
   $("#date").max = todayKey();
@@ -3164,6 +3197,7 @@ function syncForm() {
   });
   $("#deedVal").textContent = d.deeds;
   $("#note").value = d.note;
+  syncRest();
   labels();
 }
 function hoursToText(h) {
@@ -3210,6 +3244,10 @@ $("#checkin").addEventListener("input", (e) => {
   else if (sliders.some((s) => s.id === e.target.id))
     d[e.target.id] = +e.target.value;
   else if (e.target.id === "note") d.note = e.target.value;
+  else if (e.target.id === "restDay") {
+    d.rest = e.target.checked;
+    syncRest();
+  }
   changed();
 });
 $("#deedPlus").onclick = () => {
@@ -3321,6 +3359,7 @@ $("#profileForm").onsubmit = (e) => {
   closeProfile();
   lastGreet = "";
   renderGreeting();
+  syncRest();
   toast(profileEditing ? "Profile updated ✓" : `Welcome, ${name} 🌱`);
 };
 

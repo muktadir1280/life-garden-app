@@ -190,7 +190,8 @@ function load() {
 function info(r) {
   const x = r || {},
     p = x.prayers || {};
-  const prayers = PR.filter((k) => p[k]).length,
+  const rest = x.rest === true,
+    prayers = rest ? 0 : PR.filter((k) => p[k]).length,
     study = num(x.study),
     screen = num(x.screen),
     deeds = num(x.deeds),
@@ -205,6 +206,7 @@ function info(r) {
     deeds,
     quran,
     pages,
+    rest,
     sleep: sleepMin(x),
   };
 }
@@ -223,8 +225,11 @@ function describe(k) {
   if (k > todayKey()) return `${head} · upcoming`;
   const d = info(days[k]);
   const sl = d.sleep ? ` · 😴 ${fmtDur(d.sleep)}` : "";
-  if (!d.logged) return `${head} · nothing logged${sl}`;
-  return `${head} · 🕌 ${d.prayers}/5 · 📚 ${fmtDur(d.study * 60)} · 📵 ${fmtDur(d.screen * 60)} · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}${sl}`;
+  if (!d.logged)
+    return d.rest
+      ? `${head} · 🌸 Rest day${sl}`
+      : `${head} · nothing logged${sl}`;
+  return `${head} · ${d.rest ? "🌸 Rest day" : `🕌 ${d.prayers}/5`} · 📚 ${fmtDur(d.study * 60)} · 📵 ${fmtDur(d.screen * 60)} · 🍎 ${d.deeds} · 📖 ${d.quran}${d.pages ? ` · 📕 ${d.pages}` : ""}${sl}`;
 }
 
 /* ---------- styles (নিজস্ব CSS, tailwind বদলাতে হবে না) ---------- */
@@ -338,6 +343,18 @@ const CSS = `
 .gd-pts b{color:var(--g-acc);white-space:nowrap}
 .gd-go{display:inline-block;margin-top:.55rem;padding:.4rem .9rem;border:0;border-radius:12px;background:#10b981;color:#fff!important;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none}
 .gd-foot{display:flex;justify-content:flex-end;padding:.7rem 1.1rem;border-top:1px solid var(--g-line)}
+/* rest day */
+.yr-r{background:rgba(244,114,182,.45)}
+.rd-row{display:flex;align-items:center;gap:.6rem;margin-top:.6rem;padding:.5rem .7rem;border-radius:12px;background:rgba(244,114,182,.1);cursor:pointer;font-size:13px}
+.rd-row b{font-weight:800}
+.rd-row small{display:block;font-size:12px;color:#64748b}
+.dark .rd-row small{color:#94a3b8}
+.rd-sw{flex:none;position:relative;width:38px;height:22px;border-radius:99px;background:rgba(100,116,139,.35);transition:background .2s}
+.rd-sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
+#restDay:checked+.rd-sw{background:#ec4899}
+#restDay:checked+.rd-sw::after{transform:translateX(16px)}
+#restDay:focus-visible+.rd-sw{outline:2px solid #ec4899;outline-offset:2px}
+.rd-off{opacity:.4;pointer-events:none}
 `;
 function injectCss() {
   if ($("#plg-extras-css")) return;
@@ -369,7 +386,8 @@ function renderYear() {
   const cols = colsFor(el.clientWidth || innerWidth);
   yearCols = cols;
   const gap = cols <= 20 ? 4 : cols <= 25 ? 5 : 6;
-  let dots = "",
+  let restN = 0,
+    dots = "",
     logged = 0,
     firstDoy = 0, // ★ নতুন
     full = 0,
@@ -387,7 +405,13 @@ function renderYear() {
         if (!firstDoy) firstDoy = i; // ★ নতুন
         if (inf.prayers === 5) full++;
       }
-      cls = i === doy ? "yr-today" : "yr-l" + level(inf);
+      if (inf.rest) restN++;
+      cls =
+        i === doy
+          ? "yr-today"
+          : inf.rest && !inf.logged
+            ? "yr-r"
+            : "yr-l" + level(inf);
     }
     if (d.getDate() === 1) cls += " yr-m";
     dots += `<span class="yr-d ${cls}" data-k="${k}" title="${fmtShort(k)}"></span>`;
@@ -408,6 +432,7 @@ function renderYear() {
       <span>More</span><span>·</span>
       <span class="yr-sw yr-today"></span><span>Today</span>
       <span class="yr-sw yr-f"></span><span>Upcoming</span>
+      ${restN ? '<span class="yr-sw yr-r"></span><span>Rest day</span>' : ""}
       <span>· ring = 1st of month</span>
     </div>
     <div class="plg-tiles t3">
@@ -617,6 +642,7 @@ function weekAgg(keys) {
     n: lg.length,
     prayers: sum(ds, (d) => d.prayers),
     full: ds.filter((d) => d.prayers === 5).length,
+    rest: ds.filter((d) => d.rest).length,
     study: sum(ds, (d) => d.study),
     screenAvg: lg.length ? sum(lg, (d) => d.screen) / lg.length : null,
     deeds: sum(ds, (d) => d.deeds),
@@ -745,7 +771,7 @@ function renderWeekly() {
         <div class="plg-s">${plural(cur.n, "day")} logged</div></div>
     </div>
     <div class="plg-tiles t3">
-      ${tile("🕌 Salah", `${cur.prayers}<span class="plg-s">/35</span>`, `${plural(cur.full, "full day")} · ${delta(cur.prayers, prev.prayers)}`)}
+      ${tile("🕌 Salah", `${cur.prayers}<span class="plg-s">/${35 - cur.rest * 5}</span>`, [plural(cur.full, "full day"), cur.rest ? plural(cur.rest, "rest day") : "", cur.rest === prev.rest ? delta(cur.prayers, prev.prayers) : ""].filter(Boolean).join(" · "))}
       ${tile("📚 Study", fmtDur(cur.study * 60), `avg ${fmtDur((cur.study / 7) * 60)}/day · ${deltaT(cur.study, prev.study, true)}`)}
       ${tile("📵 Screen time", screenTxt, `lower is better · ${deltaT(cur.screenAvg, prev.screenAvg, false)}`)}
       ${tile("🍎 Good deeds", cur.deeds, delta(cur.deeds, prev.deeds))}
@@ -756,7 +782,7 @@ function renderWeekly() {
   weekText = [
     `Life Garden — weekly report (${range})`,
     `Garden score: ${pct}%`,
-    `Salah: ${cur.prayers}/35 (${plural(cur.full, "full day")})`,
+    `Salah: ${cur.prayers}/${35 - cur.rest * 5} (${plural(cur.full, "full day")}${cur.rest ? `, ${plural(cur.rest, "rest day")}` : ""})`,
     `Study: ${fmtDur(cur.study * 60)}`,
     `Screen time: ${cur.screenAvg == null ? "—" : fmtDur(cur.screenAvg * 60) + "/day"}`,
     `Good deeds: ${cur.deeds}`,
@@ -893,6 +919,7 @@ function cleanDay(k, v) {
   if (pg) out.pages = pg;
   if (TM.test(String(v.sleepStart || ""))) out.sleepStart = v.sleepStart;
   if (TM.test(String(v.sleepEnd || ""))) out.sleepEnd = v.sleepEnd;
+  if (v.rest === true) out.rest = true;
   return out;
 }
 async function doImport(file) {
@@ -1219,7 +1246,7 @@ const GUIDE = [
         [
           "🕌",
           "Salah",
-          "Tap each prayer you prayed: 🌅 Fajr, ☀️ Dhuhr, 🌤️ Asr, 🌇 Maghrib, 🌙 Isha. Tap again to undo.",
+          "Tap each prayer you prayed: 🌅 Fajr, ☀️ Dhuhr, 🌤️ Asr, 🌇 Maghrib, 🌙 Isha. Tap again to undo. If you are excused from prayer, switch on 🌸 Rest day below the chips (shown for Female and Prefer not to say profiles): prayer is skipped, the rest of the day is scored out of 100, and your streak is not broken.",
         ],
         [
           "📚",
@@ -1311,7 +1338,7 @@ const GUIDE = [
         ${gdPt("🍎 Good deeds", "at least one", "+10")}
         ${gdPt(`📵 Screen time within ${SCREEN_OK} h`, "only on days you did something", "+10")}
       </div>
-      <p>A day with no check-in scores 0. <b>Garden health</b> and the <b>Weekly score</b> are the average of the last 7 days.</p>
+      <p>A day with no check-in scores 0. On a 🌸 Rest day prayer is skipped and the rest is scaled to 100. <b>Garden health</b>and the <b>Weekly score</b> are the average of the last 7 days.</p>
       <p class="gd-note">😴 Sleep and 📕 book pages are tracked in your reports, but they are not part of the score.</p>`,
   },
   {
