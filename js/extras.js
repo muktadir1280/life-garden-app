@@ -355,6 +355,14 @@ const CSS = `
 #restDay:checked+.rd-sw::after{transform:translateX(16px)}
 #restDay:focus-visible+.rd-sw{outline:2px solid #ec4899;outline-offset:2px}
 .rd-off{opacity:.4;pointer-events:none}
+.site-foot{text-align:center;padding:2.25rem 1rem calc(2.5rem + env(safe-area-inset-bottom,0px))}
+.site-foot::before{content:"";display:block;width:min(260px,60%);height:1px;margin:0 auto 1.5rem;background:linear-gradient(90deg,transparent,rgba(5,150,105,.5),transparent)}
+.dark .site-foot::before{background:linear-gradient(90deg,transparent,rgba(52,211,153,.5),transparent)}
+.sf-text{margin:0;font-size:.875rem;letter-spacing:.04em;color:#64748b}
+.dark .sf-text{color:#a8b5c7}
+.sf-heart{color:#f43f5e;text-shadow:0 0 8px rgba(244,63,94,.45);margin:0 .1em}
+.sf-name{font-weight:700;color:#334155}
+.dark .sf-name{color:#e2e8f0}
 `;
 function injectCss() {
   if ($("#plg-extras-css")) return;
