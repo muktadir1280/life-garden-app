@@ -421,7 +421,8 @@ function render() {
     </section>
 
    ${backupSection()}
-    <p class="fn-note">This page is locked with a simple PIN. Never enter your real bank, card or mobile-banking PIN or card numbers here.</p>
+        <p class="fn-note">This page is locked with a simple PIN. Never enter your real bank, card or mobile-banking PIN or card numbers here.</p>
+    <div style="text-align:center"><button class="fn-link" type="button" data-act="changePin">Change PIN</button></div>
   </div>`;
 }
 
@@ -1110,6 +1111,68 @@ function restorePrev() {
     toast("Previous version restored");
   }
 }
+function openPinForm() {
+  modal(`
+  <form id="cpForm" class="fn-form" autocomplete="off" novalidate>
+    <div class="fn-mh"><h2>Change PIN</h2><button type="button" class="fn-x" data-close aria-label="Close">✕</button></div>
+    <label class="fn-fld"><span class="fn-lbl">Current PIN</span><input id="cpOld" class="input fn-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
+    <label class="fn-fld"><span class="fn-lbl">New PIN (4–6 digits)</span><input id="cpNew" class="input fn-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
+    <label class="fn-fld"><span class="fn-lbl">Confirm new PIN</span><input id="cpNew2" class="input fn-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••"></label>
+    <p id="cpErr" class="fn-err" role="alert"></p>
+    <div class="fn-btns"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+  </form>`);
+
+  $("#cpForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#cpErr");
+    const btn = e.target.querySelector("button[type=submit]");
+    const o = $("#cpOld").value,
+      n = $("#cpNew").value,
+      n2 = $("#cpNew2").value;
+    const L = readLock();
+    if (!L) return (err.textContent = "No PIN is set.");
+    if (!/^\d{4,6}$/.test(o))
+      return (err.textContent = "Enter your current 4–6 digit PIN.");
+    if (!/^\d{4,6}$/.test(n))
+      return (err.textContent = "The new PIN must be 4 to 6 digits.");
+    if (n !== n2) return (err.textContent = "The two new PINs don't match.");
+    if (n === o)
+      return (err.textContent = "The new PIN is the same as the current one.");
+    const wait = Math.ceil((L.until - Date.now()) / 1000);
+    if (wait > 0)
+      return (err.textContent = `Too many attempts. Try again in ${wait} s.`);
+
+    btn.disabled = true;
+    try {
+      if ((await hashPin(o, L.salt, L.iter)) !== L.hash) {
+        L.fails += 1;
+        if (L.fails >= 5)
+          L.until = Date.now() + Math.min(900, 30 * 2 ** (L.fails - 5)) * 1000;
+        writeLock(L);
+        err.textContent =
+          L.fails >= 5
+            ? "Wrong current PIN. Please wait before trying again."
+            : "Wrong current PIN.";
+        btn.disabled = false;
+        return;
+      }
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      writeLock({
+        salt,
+        hash: await hashPin(n, salt, ITER),
+        iter: ITER,
+        fails: 0,
+        until: 0,
+      });
+      closeModal();
+      toast("PIN changed");
+    } catch (x) {
+      console.error(x);
+      err.textContent = "Something went wrong. Please try again.";
+      btn.disabled = false;
+    }
+  });
+}
 function onClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b || !unlocked) return;
@@ -1119,6 +1182,7 @@ function onClick(e) {
     hide = !hide;
     render();
   } else if (act === "lock") lockNow();
+  else if (act === "changePin") openPinForm();
   else if (act === "addAcct") openAcctForm();
   else if (act === "editAcct") openAcctForm(id);
   else if (act === "addInv") openInvForm();
