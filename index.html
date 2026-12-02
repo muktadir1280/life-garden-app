@@ -21,6 +21,28 @@
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/tailwind.css">
   <link rel="stylesheet" href="css/custom.css">
+  <style>
+    #financeBtn .fb-tx {
+      display: none;
+    }
+
+    @media (max-width: 639px) {
+      #financeBtn {
+        padding-left: .625rem;
+        padding-right: .625rem;
+      }
+    }
+
+    @media (min-width: 640px) {
+      #financeBtn .fb-ic {
+        display: none;
+      }
+
+      #financeBtn .fb-tx {
+        display: inline;
+      }
+    }
+  </style>
 </head>
 
 <body
@@ -35,6 +57,8 @@
       <nav class="ml-auto flex items-center gap-1">
         <a href="#/" data-nav="public" class="navlink">Garden</a>
         <a href="#/admin" data-nav="admin" class="navlink">Check-in</a>
+        <a href="finance.html" id="financeBtn" class="navlink" aria-label="Personal finance" title="Finance"><span
+            class="fb-ic" aria-hidden="true">💰</span><span class="fb-tx">Finance</span></a>
         <button id="guideBtn" type="button" class="navlink" aria-label="How to use the app" title="Guide"
           aria-haspopup="dialog" aria-expanded="false"><span class="gd-ic" aria-hidden="true">📖</span><span
             class="gd-tx">Guide</span></button>
