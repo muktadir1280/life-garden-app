@@ -43,11 +43,11 @@
       }
     }
 
-    @media (max-width: 479px) {
+    <style>@media (max-width: 479px) {
       header>div.max-w-6xl {
         padding-left: .6rem;
         padding-right: .6rem;
-        gap: .4rem;
+        gap: .6rem;
       }
 
       header>div.max-w-6xl>a {
@@ -55,24 +55,22 @@
       }
 
       header nav.ml-auto {
-        margin-left: 0;
-        flex: 1 1 auto;
-        min-width: 0;
-        justify-content: space-between;
-        gap: 0;
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
-
-      header nav.ml-auto::-webkit-scrollbar {
-        display: none;
+        margin-left: auto;
+        flex: none;
+        justify-content: flex-end;
+        gap: .15rem;
       }
 
       header nav.ml-auto .navlink {
         flex: none;
         white-space: nowrap;
-        padding-left: .45rem !important;
-        padding-right: .45rem !important;
+        padding-left: .55rem !important;
+        padding-right: .55rem !important;
+      }
+
+      header nav.ml-auto .navlink:nth-last-child(-n+4) {
+        padding-left: .35rem !important;
+        padding-right: .35rem !important;
       }
 
       h1.gr-h1 {
@@ -83,6 +81,33 @@
         text-overflow: ellipsis;
       }
     }
+
+    @media (max-width: 359px) {
+      header>div.max-w-6xl {
+        padding-left: .45rem;
+        padding-right: .45rem;
+        gap: .4rem;
+      }
+
+      header nav.ml-auto .navlink {
+        padding-left: .4rem !important;
+        padding-right: .4rem !important;
+        font-size: .8125rem;
+      }
+
+      header nav.ml-auto .navlink:nth-last-child(-n+4) {
+        padding-left: .28rem !important;
+        padding-right: .28rem !important;
+      }
+    }
+
+    html.plg-prog #guideBtn,
+    html.plg-prog #profileBtn {
+      outline: none !important;
+      box-shadow: none !important;
+      border-color: transparent !important;
+    }
+  </style>
   </style>
 </head>
 
@@ -326,6 +351,7 @@
         if ((p[0] === "guide" || p[0] === "profile") && Date.now() - Number(p[1]) < 10000) want = p[0];
       } catch (e) { }
       if (!want) return;
+      document.documentElement.classList.add("plg-prog");
       function go() {
         setTimeout(function () {
           var b = document.getElementById(want === "guide" ? "guideBtn" : "profileBtn");
