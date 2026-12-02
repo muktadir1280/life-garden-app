@@ -1114,6 +1114,14 @@ function onClick(e) {
   }
 }
 
+document.querySelector("header")?.addEventListener("click", (e) => {
+  const a = e.target.closest?.("[data-open]");
+  if (!a) return;
+  try {
+    sessionStorage.setItem("plg-open", a.dataset.open + "|" + Date.now());
+  } catch {}
+});
+
 function boot() {
   const root = $("#fnRoot");
   if (!(window.crypto && crypto.subtle)) {

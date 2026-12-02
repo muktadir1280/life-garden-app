@@ -661,3 +661,45 @@ body.fn-noscroll {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* header on small phones (same rules as in index.html) */
+@media (max-width: 479px) {
+  header > div.max-w-6xl {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+    gap: 0.4rem;
+  }
+  header > div.max-w-6xl > a {
+    flex: none;
+  }
+  header nav.ml-auto {
+    margin-left: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: space-between;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header nav.ml-auto::-webkit-scrollbar {
+    display: none;
+  }
+  header nav.ml-auto .navlink {
+    flex: none;
+    white-space: nowrap;
+    padding-left: 0.45rem !important;
+    padding-right: 0.45rem !important;
+  }
+}
+
+/* Guide link: phone = icon only, large screen = text only */
+#fnGuideBtn .fg-tx {
+  display: none;
+}
+@media (min-width: 640px) {
+  #fnGuideBtn .fg-ic {
+    display: none;
+  }
+  #fnGuideBtn .fg-tx {
+    display: inline;
+  }
+}
