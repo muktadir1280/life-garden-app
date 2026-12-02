@@ -1,0 +1,76 @@
+/* অফলাইন সাপোর্ট — একবার খুললেই সব ফাইল ফোনে জমা হয়ে যায়।
+   নতুন ফাইল যোগ করলে বা বড় পরিবর্তন করলে নিচের সংস্করণ নম্বর বাড়িয়ে দিন (v1 → v2)। */
+const CACHE = "plg-v10";
+const ASSETS = [
+  "./",
+  "index.html",
+  "manifest.json",
+  "css/tailwind.css",
+  "css/fonts.css",
+  "css/custom.css",
+  "js/app.js",
+  "js/config.js",
+  "js/owner.js",
+  "js/extras.js",
+  "js/score.js",
+  "js/theme-init.js",
+  "js/finance.js",
+  "js/finance-store.js",
+  "css/finance.css",
+  "finance.html",
+  "fonts/nunito-latin-400-normal.woff2",
+  "fonts/nunito-latin-600-normal.woff2",
+  "fonts/nunito-latin-700-normal.woff2",
+  "fonts/nunito-latin-800-normal.woff2",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+// আগে ক্যাশ থেকে দেখায় (দ্রুত + অফলাইনে চলে), পেছনে নতুন ভার্সন এনে রাখে
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin)
+    return;
+  e.respondWith(
+    caches.open(CACHE).then(async (cache) => {
+      const cached = await cache.match(req, { ignoreSearch: true });
+      const network = fetch(req)
+        .then((res) => {
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => null);
+      if (cached) {
+        e.waitUntil(network);
+        return cached;
+      }
+      return (
+        (await network) ||
+        (req.mode === "navigate" ? cache.match("index.html") : Response.error())
+      );
+    }),
+  );
+});

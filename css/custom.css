@@ -1,0 +1,114 @@
+/* ছোটখাটো নিজের স্টাইল এখানে লিখুন — এই ফাইল বদলালে কিছু বিল্ড করতে হয় না।
+   উদাহরণ (আনকমেন্ট করলে বাগানের উচ্চতা বদলাবে):
+   #gardenWrap { height: 480px !important; }
+*/
+
+/* Guide বোতাম: ফোনে শুধু 📖, বড় স্ক্রিনে শুধু "Guide" লেখা */
+#guideBtn .gd-tx {
+  display: none;
+}
+@media (max-width: 639px) {
+  #guideBtn {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+}
+@media (min-width: 640px) {
+  #guideBtn .gd-ic {
+    display: none;
+  }
+  #guideBtn .gd-tx {
+    display: inline;
+  }
+}
+
+/* Finance বোতাম: ফোনে শুধু 💰, বড় স্ক্রিনে শুধু "Finance" লেখা */
+#financeBtn .fb-tx {
+  display: none;
+}
+@media (max-width: 639px) {
+  #financeBtn {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+  #financeBtn.navlink.active {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+  }
+}
+@media (min-width: 640px) {
+  #financeBtn .fb-ic {
+    display: none;
+  }
+  #financeBtn .fb-tx {
+    display: inline;
+  }
+}
+
+/* ফোনের হেডার (৪৭৯px পর্যন্ত) */
+@media (max-width: 479px) {
+  header > .max-w-6xl {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+    gap: 0.6rem;
+  }
+  header > .max-w-6xl > a {
+    flex: none;
+  }
+  header nav.ml-auto {
+    margin-left: auto;
+    flex: none;
+    justify-content: flex-end;
+    gap: 0.15rem;
+  }
+  header nav .navlink {
+    white-space: nowrap;
+    padding-left: 0.55rem !important;
+    padding-right: 0.55rem !important;
+  }
+  header nav .navlink:nth-last-child(-n + 4) {
+    padding-left: 0.35rem !important;
+    padding-right: 0.35rem !important;
+  }
+  h1.gr-h1 {
+    font-size: clamp(1.15rem, 6.4vw, 1.875rem);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* খুব ছোট ফোন (৩৫৯px পর্যন্ত) */
+@media (max-width: 359px) {
+  header > .max-w-6xl {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+  }
+  header nav .navlink {
+    font-size: 0.8125rem;
+  }
+  header nav .navlink:nth-last-child(-n + 4) {
+    padding-left: 0.28rem !important;
+    padding-right: 0.28rem !important;
+  }
+}
+
+/* Finance থেকে এসে Guide/Profile খোলার পর সাদা রিং না থাকা */
+html.plg-prog #guideBtn,
+html.plg-prog #profileBtn {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+/* নাইট মোড বোতাম: শুধু আইকন, কোনো background/shadow নেই */
+#themeBtn,
+#themeBtn:hover,
+#themeBtn:focus,
+#themeBtn:focus-visible,
+#themeBtn:active {
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
