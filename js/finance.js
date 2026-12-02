@@ -28,6 +28,14 @@ import {
 
 const CUR = "৳"; // if it looks bad on a phone, change to "Tk"
 const LOCK_KEY = "plg-finance-lock";
+const PREV_KEY = "plg-finance-prev";
+const hasPrev = () => {
+  try {
+    return !!localStorage.getItem(PREV_KEY);
+  } catch {
+    return false;
+  }
+};
 const ITER = 100000;
 const MON = [
   "Jan",
@@ -924,6 +932,7 @@ function backupSection() {
         <div class="fn-bkb">
           <button class="btn btn-ghost" type="button" data-act="export">Export backup</button>
           <button class="btn btn-ghost" type="button" data-act="import">Import backup</button>
+          ${hasPrev() ? '<button class="btn btn-ghost" type="button" data-act="restorePrev">Restore previous version</button>' : ""}
           <button class="btn fn-danger" type="button" data-act="clearAll">Clear all data</button>
         </div>
       </div>
@@ -1075,6 +1084,32 @@ function clearDemo() {
 
 // ---------- events ----------
 // ---------- events ----------
+function restorePrev() {
+  let src = null;
+  try {
+    src = JSON.parse(localStorage.getItem(PREV_KEY));
+  } catch {}
+  if (!src || typeof src !== "object")
+    return toast("No previous version found.");
+  const next = clean(src);
+  const cnt = (d) =>
+    `${d.accounts.length} accounts, ${d.txs.length} entries, ${d.investments.length} investments, ${d.liabilities.length} debts`;
+  if (
+    !confirm(
+      `Replace the Finance data on this phone with the version it had before the last cloud update?\n\nThat version: ${cnt(next)}\nThis phone now: ${cnt(state)}`,
+    )
+  )
+    return;
+  if (
+    commit(() => {
+      state = next;
+    })
+  ) {
+    shown = 10;
+    render();
+    toast("Previous version restored");
+  }
+}
 function onClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b || !unlocked) return;
@@ -1090,6 +1125,7 @@ function onClick(e) {
   else if (act === "export") exportData();
   else if (act === "import") pickBackup();
   else if (act === "clearAll") openClearForm();
+  else if (act === "restorePrev") restorePrev();
   else if (act === "demo") loadDemo();
   else if (act === "clearDemo") clearDemo();
   else if (act === "editInv") openInvForm(id);
@@ -1159,6 +1195,14 @@ function boot() {
   });
   addEventListener("pagehide", () => {
     if (unlocked) lockNow();
+  });
+  addEventListener("plg-finance-sync", () => {
+    if (!unlocked) return;
+    closeModal();
+    state = adapter.load();
+    shown = 10;
+    render();
+    toast("Updated from cloud");
   });
   renderLock();
 }
