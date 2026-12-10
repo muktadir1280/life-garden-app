@@ -455,6 +455,8 @@ class Garden {
     this.manualHour = null;
     this.t = 0;
     this.last = 0;
+    // Keep the full desktop rendering rate; use a slightly lighter cadence on touch devices.
+    this.frameInterval = matchMedia("(pointer: coarse)").matches ? 1000 / 50 : 0;
     this.hover = null;
     // animated (eased) values
     this.g = 0.1;
@@ -808,7 +810,9 @@ class Garden {
   resize() {
     const r = this.canvas.getBoundingClientRect();
     if (!r.width) return;
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    // A lower backing resolution on touch devices substantially reduces mobile GPU fill work.
+    const mobileDpr = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+    const dpr = Math.min(mobileDpr, devicePixelRatio || 1);
     this.w = r.width;
     this.h = r.height;
     this.canvas.width = Math.round(r.width * dpr);
@@ -1158,11 +1162,14 @@ class Garden {
   }
 
   frame(ts) {
+    requestAnimationFrame((t) => this.frame(t));
+    if (!this.w) return;
+    // Avoid spending a full render on every display refresh on phones; simulation
+    // time is still measured from the previous rendered frame for smooth motion.
+    if (this.frameInterval && ts - this.last < this.frameInterval) return;
     const dt = Math.min(0.05, (ts - this.last) / 1000 || 0.016);
     this.last = ts;
     this.t += dt;
-    requestAnimationFrame((t) => this.frame(t));
-    if (!this.w) return;
     const { ctx, w, h } = this;
     const hour = this.hour(),
       sky = skyAt(hour);
