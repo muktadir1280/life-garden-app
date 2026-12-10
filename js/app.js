@@ -466,6 +466,11 @@ class Garden {
     this.fruitN = 0;
     this.riverN = 0;
     this.anim = new Map();
+    // Reuse pre-rendered flower heads: their geometry and colors do not change
+    // every frame, while the stem and sway remain fully animated.
+    this.flowerHeadCache = new Map();
+    this.dayLabelCache = new Map();
+    this.today = todayKey();
     this.drops = [];
     this.ripples = [];
     this.falling = [];
@@ -1174,6 +1179,7 @@ class Garden {
     const hour = this.hour(),
       sky = skyAt(hour);
     this.update(dt, sky);
+    this.today = todayKey();
     this.glowPts.length = 0;
     this.hits.length = 0;
     this.boatLantern = null;
@@ -2700,7 +2706,7 @@ class Garden {
 
   /* ---------- flower beds (one patch per day) ---------- */
   drawRows() {
-    const { ctx, w, h, sc } = this,
+    const { w, h, sc } = this,
       days = this.state.list,
       n = days.length;
     if (!n) return;
@@ -2709,23 +2715,27 @@ class Garden {
       mx = w * 0.04,
       pw = (w - mx * 2) / perRow;
     const yFront = R === 1 ? h * 0.86 : h * 0.91,
-      yBack = h * 0.72,
-      newest = [...days].reverse();
+      yBack = h * 0.72;
+
+    // The previous implementation reversed, sliced and reversed the day list
+    // again on every animation frame. Iterate the original chronological list
+    // directly; the resulting row order and positions are identical.
     for (let r = R - 1; r >= 0; r--) {
-      const row = newest.slice(r * perRow, (r + 1) * perRow).reverse(),
+      const start = n - Math.min(n, (r + 1) * perRow),
+        rowLength = Math.min(perRow, n - r * perRow),
         d = R === 1 ? 0 : r / (R - 1);
       const y = lerp(yFront, yBack, d),
         s = sc * lerp(1, 0.55, d) * (R === 1 ? 1.1 : 1),
-        off = ((perRow - row.length) * pw) / 2;
-      row.forEach((day, i) =>
-        this.drawPatch(day, mx + off + (i + 0.5) * pw, y, pw, s, r === 0),
-      );
+        off = ((perRow - rowLength) * pw) / 2;
+      for (let i = 0; i < rowLength; i++) {
+        this.drawPatch(days[start + i], mx + off + (i + 0.5) * pw, y, pw, s, r === 0);
+      }
     }
   }
   drawPatch(day, cx, y, pw, s, front) {
     const { ctx } = this,
       ds = parseInt(day.date.slice(5).replace("-", ""), 10),
-      isToday = day.date === todayKey();
+      isToday = day.date === this.today;
     this.hits.push({
       x0: cx - pw / 2,
       x1: cx + pw / 2,
@@ -2750,8 +2760,9 @@ class Garden {
         s * (0.8 + hash(ds, i + 50) * 0.6),
         ds * 10 + i,
       );
-    PRAYERS.forEach((p, k) => {
-      const fx = cx + (k - 2) * pw * 0.19 + (hash(ds, k) - 0.5) * pw * 0.03,
+    for (let k = 0; k < PRAYERS.length; k++) {
+      const p = PRAYERS[k],
+        fx = cx + (k - 2) * pw * 0.19 + (hash(ds, k) - 0.5) * pw * 0.03,
         fy = y + ((k % 2) * 5 + hash(ds, k + 9) * 4) * s;
       const key = day.date + p.id;
       let a = this.anim.get(key) ?? 0;
@@ -2766,15 +2777,20 @@ class Garden {
         ctx.fill();
       }
       if (a > 0.02) this.drawFlower(p.id, fx, fy, s, a, wiltD, ds * 7 + k);
-    });
+    }
     if (front) {
-      const dt = new Date(day.date + "T12:00"),
-        label =
-          this.w < 520
-            ? dt.getDate()
-            : dt.toLocaleDateString("en-GB", { weekday: "short" }) +
-              " " +
-              dt.getDate();
+      const shortLabel = this.w < 520,
+        cacheKey = `${day.date}:${shortLabel ? 1 : 0}`;
+      let label = this.dayLabelCache.get(cacheKey);
+      if (label == null) {
+        const dt = new Date(day.date + "T12:00");
+        label = shortLabel
+          ? String(dt.getDate())
+          : dt.toLocaleDateString("en-GB", { weekday: "short" }) +
+            " " +
+            dt.getDate();
+        this.dayLabelCache.set(cacheKey, label);
+      }
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,.45)";
       ctx.shadowBlur = 3;
@@ -2827,11 +2843,34 @@ class Garden {
     ctx.translate(hx, hy);
     ctx.rotate(sway * 0.03 + wilt * side * 0.9);
     ctx.scale(s * hs, s * hs);
-    def.head(ctx, k, wilt);
+    const head = this.getFlowerHead(type, wilt, def);
+    ctx.drawImage(head, -16, -16, 32, 32);
     ctx.restore();
     if (type === "isha" && hs > 0.5)
       this.glowPts.push({ x: hx, y: hy, r: 16 * s, a: hs * (1 - wilt) });
   }
+  getFlowerHead(type, wilt, def) {
+    // Wilt changes slowly and is visually continuous; quantizing it to 5%
+    // keeps the cache small without a perceptible change in the flower art.
+    const wiltLevel = Math.round(clamp(wilt) * 20),
+      key = `${type}:${wiltLevel}`;
+    let sprite = this.flowerHeadCache.get(key);
+    if (sprite) return sprite;
+
+    const size = 128;
+    sprite = document.createElement("canvas");
+    sprite.width = size;
+    sprite.height = size;
+    const spriteCtx = sprite.getContext("2d");
+    spriteCtx.scale(4, 4);
+    spriteCtx.translate(16, 16);
+    const cachedWilt = wiltLevel / 20,
+      saturation = 1 - cachedWilt * 0.65;
+    def.head(spriteCtx, saturation, cachedWilt);
+    this.flowerHeadCache.set(key, sprite);
+    return sprite;
+  }
+
   drawWeed(x, y, s, seed) {
     const { ctx } = this;
     ctx.lineCap = "round";
