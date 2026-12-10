@@ -173,7 +173,14 @@
     class="relative rounded-3xl overflow-hidden shadow-xl ring-1 ring-black/10 h-[440px] sm:h-[520px] lg:h-[580px] bg-slate-800">
     <canvas id="garden" class="w-full h-full block touch-pan-y" role="img"
       aria-label="Interactive village garden"></canvas>
-    <div class="absolute top-3 left-3 glass px-3 py-1.5" id="phaseChip">☀️ Day</div>
+    <div class="absolute top-3 left-3 flex items-center gap-2">
+      <div class="glass px-3 py-1.5" id="phaseChip">☀️ Day</div>
+      <button id="gardenFullscreenBtn" type="button" class="glass px-3 py-1.5 text-sm font-bold"
+        aria-label="Enter garden fullscreen" title="Fullscreen garden" aria-pressed="false">
+        <span id="gardenFullscreenIcon" aria-hidden="true">⛶</span>
+        <span id="gardenFullscreenLabel">Fullscreen</span>
+      </button>
+    </div>
     <div class="absolute top-3 right-3 glass p-1 flex gap-0.5" id="rangeChips">
       <button class="rchip" data-range="7">7d</button>
       <button class="rchip" data-range="14">14d</button>

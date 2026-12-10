@@ -112,3 +112,44 @@ html.plg-prog #profileBtn {
   outline: none !important;
   -webkit-tap-highlight-color: transparent;
 }
+
+
+/* Garden-only fullscreen: keep every Garden control inside the fullscreen surface. */
+#gardenWrap:fullscreen,
+#gardenWrap.garden-fullscreen-fallback {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: #0f172a !important;
+}
+#gardenWrap:fullscreen #garden,
+#gardenWrap.garden-fullscreen-fallback #garden {
+  width: 100% !important;
+  height: 100% !important;
+}
+body.garden-fullscreen-fallback {
+  overflow: hidden !important;
+}
+body.garden-fullscreen-fallback > * {
+  visibility: hidden !important;
+}
+body.garden-fullscreen-fallback #gardenWrap,
+body.garden-fullscreen-fallback #gardenWrap * {
+  visibility: visible !important;
+}
+#gardenFullscreenBtn { white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+#gardenWrap:fullscreen #gardenFullscreenLabel,
+#gardenWrap.garden-fullscreen-fallback #gardenFullscreenLabel {
+  display: inline;
+}
+@media (max-width: 520px) {
+  #gardenFullscreenLabel { display: none; }
+}

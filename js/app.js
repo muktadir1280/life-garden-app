@@ -796,13 +796,38 @@ class Garden {
 
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas);
+    // Do not continuously repaint the animated Garden while it is fully off-screen.
+    // This leaves more CPU/GPU time for the sections being scrolled into view.
+    this.frameRequest = 0;
+    this.isInView = true;
+    this.visibilityObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting);
+      this.isInView = visible;
+      if (visible && !this.frameRequest && !document.hidden) {
+        this.last = 0;
+        this.frameRequest = requestAnimationFrame((ts) => this.frame(ts));
+      } else if (!visible && this.frameRequest) {
+        cancelAnimationFrame(this.frameRequest);
+        this.frameRequest = 0;
+      }
+    }, { threshold: 0 });
+    this.visibilityObserver.observe(canvas);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.frameRequest) {
+        cancelAnimationFrame(this.frameRequest);
+        this.frameRequest = 0;
+      } else if (!document.hidden && this.isInView && !this.frameRequest) {
+        this.last = 0;
+        this.frameRequest = requestAnimationFrame((ts) => this.frame(ts));
+      }
+    });
     canvas.addEventListener("pointermove", (e) => this.pointer(e));
     canvas.addEventListener("pointerdown", (e) => this.pointer(e));
     canvas.addEventListener("pointerleave", () => {
       this.hover = null;
       this.onHover?.(null);
     });
-    requestAnimationFrame((ts) => this.frame(ts));
+    this.frameRequest = requestAnimationFrame((ts) => this.frame(ts));
   }
   setState(s) {
     this.state = s;
@@ -1167,8 +1192,8 @@ class Garden {
   }
 
   frame(ts) {
-    requestAnimationFrame((t) => this.frame(t));
-    if (!this.w) return;
+    this.frameRequest = requestAnimationFrame((t) => this.frame(t));
+    if (!this.w || !this.isInView || document.hidden) return;
     // Avoid spending a full render on every display refresh on phones; simulation
     // time is still measured from the previous rendered frame for smooth motion.
     if (this.frameInterval && ts - this.last < this.frameInterval) return;
@@ -2643,12 +2668,10 @@ class Garden {
     while (this.dropAcc > 1) {
       this.dropAcc--;
       if (this.drops.length > 160) break;
-      const x0 = c.ok ? c.x0 : b.x - 40 * sc,
-        x1 = c.ok ? c.x1 : b.x + 40 * sc,
-        y0 = c.ok ? c.y0 : b.y - 60 * sc;
+      // Rain now starts across the full garden width instead of only above the tree crown.
       this.drops.push({
-        x: lerp(x0, x1, Math.random()),
-        y: y0 - 30 * sc + Math.random() * 20,
+        x: Math.random() * this.w,
+        y: -30 * sc + Math.random() * 20,
         vy: (140 + Math.random() * 120) * sc,
         gy: b.y + Math.random() * 36 * sc,
       });
@@ -3095,6 +3118,70 @@ function renderPublic(map, ws, st) {
 }
 
 /* ----- garden overlay controls ----- */
+const gardenFullscreenBtn = $("#gardenFullscreenBtn");
+let gardenFallbackFullscreen = false;
+function syncGardenFullscreenUI() {
+  const active = !!document.fullscreenElement || gardenFallbackFullscreen;
+  gardenFullscreenBtn?.setAttribute("aria-pressed", String(active));
+  gardenFullscreenBtn?.setAttribute(
+    "aria-label", active ? "Exit garden fullscreen" : "Enter garden fullscreen",
+  );
+  $("#gardenFullscreenIcon").textContent = active ? "⤢" : "⛶";
+  $("#gardenFullscreenLabel").textContent = active ? "Exit" : "Fullscreen";
+  garden?.resize();
+}
+async function enterGardenFullscreen() {
+  const wrap = $("#gardenWrap");
+  try {
+    if (wrap.requestFullscreen) {
+      await wrap.requestFullscreen();
+    } else {
+      gardenFallbackFullscreen = true;
+      wrap.classList.add("garden-fullscreen-fallback");
+      document.body.classList.add("garden-fullscreen-fallback");
+    }
+    // Orientation locking is supported only by some browsers/devices and usually
+    // requires an active fullscreen session. Failure is intentionally non-fatal.
+    if (matchMedia("(pointer: coarse)").matches && screen.orientation?.lock) {
+      try { await screen.orientation.lock("landscape"); } catch (_) { /* browser/device does not allow it */ }
+    }
+  } catch (error) {
+    // Some mobile browsers do not support element fullscreen. Use an in-page
+    // fullscreen fallback while preserving all controls inside #gardenWrap.
+    gardenFallbackFullscreen = true;
+    wrap.classList.add("garden-fullscreen-fallback");
+    document.body.classList.add("garden-fullscreen-fallback");
+  }
+  syncGardenFullscreenUI();
+  requestAnimationFrame(() => garden?.resize());
+}
+async function exitGardenFullscreen() {
+  if (gardenFallbackFullscreen) {
+    gardenFallbackFullscreen = false;
+    $("#gardenWrap").classList.remove("garden-fullscreen-fallback");
+    document.body.classList.remove("garden-fullscreen-fallback");
+  }
+  if (document.fullscreenElement) {
+    try { await document.exitFullscreen(); } catch (_) { /* already exited */ }
+  }
+  try { screen.orientation?.unlock?.(); } catch (_) { /* optional API */ }
+  syncGardenFullscreenUI();
+  requestAnimationFrame(() => garden?.resize());
+}
+gardenFullscreenBtn?.addEventListener("click", () => {
+  if (document.fullscreenElement || gardenFallbackFullscreen) exitGardenFullscreen();
+  else enterGardenFullscreen();
+});
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && !gardenFallbackFullscreen) {
+    try { screen.orientation?.unlock?.(); } catch (_) { /* optional API */ }
+  }
+  syncGardenFullscreenUI();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && gardenFallbackFullscreen) exitGardenFullscreen();
+});
+
 $("#rangeChips").onclick = (e) => {
   const b = e.target.closest("[data-range]");
   if (!b) return;
