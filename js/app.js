@@ -2668,10 +2668,12 @@ class Garden {
     while (this.dropAcc > 1) {
       this.dropAcc--;
       if (this.drops.length > 160) break;
-      // Rain now starts across the full garden width instead of only above the tree crown.
+      const x0 = c.ok ? c.x0 : b.x - 40 * sc,
+        x1 = c.ok ? c.x1 : b.x + 40 * sc,
+        y0 = c.ok ? c.y0 : b.y - 60 * sc;
       this.drops.push({
-        x: Math.random() * this.w,
-        y: -30 * sc + Math.random() * 20,
+        x: lerp(x0, x1, Math.random()),
+        y: y0 - 30 * sc + Math.random() * 20,
         vy: (140 + Math.random() * 120) * sc,
         gy: b.y + Math.random() * 36 * sc,
       });
