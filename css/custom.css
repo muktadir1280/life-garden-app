@@ -113,7 +113,6 @@ html.plg-prog #profileBtn {
   -webkit-tap-highlight-color: transparent;
 }
 
-
 /* Garden-only fullscreen: keep every Garden control inside the fullscreen surface. */
 #gardenWrap:fullscreen,
 #gardenWrap.garden-fullscreen-fallback {
@@ -145,11 +144,48 @@ body.garden-fullscreen-fallback #gardenWrap,
 body.garden-fullscreen-fallback #gardenWrap * {
   visibility: visible !important;
 }
-#gardenFullscreenBtn { white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+#gardenFullscreenBtn {
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
 #gardenWrap:fullscreen #gardenFullscreenLabel,
 #gardenWrap.garden-fullscreen-fallback #gardenFullscreenLabel {
   display: inline;
 }
 @media (max-width: 520px) {
-  #gardenFullscreenLabel { display: none; }
+  #gardenFullscreenLabel {
+    display: none;
+  }
+}
+/* Scoped footer heartbeat animation */
+.site-foot .sf-heart {
+  display: inline-block;
+  color: #e11d48;
+  transform-origin: center;
+  animation: sf-heartbeat 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes sf-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.22);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.15);
+  }
+  70% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-foot .sf-heart {
+    animation: none;
+  }
 }
