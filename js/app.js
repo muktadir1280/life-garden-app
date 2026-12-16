@@ -2,6 +2,17 @@ import { CONFIG } from "./config.js";
 import { weekHealth, SCORE_TEXT } from "./score.js";
 
 /* ==========================================================================
+   SCENE SETTINGS – easy knobs to tweak the look of the garden
+   ========================================================================== */
+const SCENE = {
+  leafSize: 1.35, // size of tree leaves: 1 = the old size, 1.35 = bigger, 2 = very big
+  leafDensity: 1.4, // how many leaves on each twig (1 = old amount, 2 = twice as many)
+  butterflyMax: 7, // most butterflies shown (when screen time is lowest)
+  butterflyMin: 0, // butterflies that are always there in the daytime
+  fruitSize: 1.3, // size of the fruits on the tree: 1 = old size, 1.5 = bigger, 0.8 = smaller
+};
+
+/* ==========================================================================
    2. UTILS
    ========================================================================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -456,7 +467,9 @@ class Garden {
     this.t = 0;
     this.last = 0;
     // Keep the full desktop rendering rate; use a slightly lighter cadence on touch devices.
-    this.frameInterval = matchMedia("(pointer: coarse)").matches ? 1000 / 50 : 0;
+    this.frameInterval = matchMedia("(pointer: coarse)").matches
+      ? 1000 / 50
+      : 0;
     this.hover = null;
     // animated (eased) values
     this.g = 0.1;
@@ -502,11 +515,11 @@ class Garden {
       p: hash(i, 11) * 6,
       s: 0.5 + hash(i, 12),
     }));
-    this.butterflies = Array.from({ length: 7 }, (_, i) => ({
+    this.butterflies = Array.from({ length: SCENE.butterflyMax }, (_, i) => ({
       cx: 0.1 + hash(i, 13) * 0.8,
       cy: 0.62 + hash(i, 14) * 0.28,
       p: hash(i, 15) * 6,
-      hue: [330, 45, 200, 280, 20, 160, 60][i],
+      hue: [330, 45, 200, 280, 20, 160, 60][i % 7] + Math.floor(i / 7) * 25,
     }));
 
     // Flying birds across the sky
@@ -800,17 +813,20 @@ class Garden {
     // This leaves more CPU/GPU time for the sections being scrolled into view.
     this.frameRequest = 0;
     this.isInView = true;
-    this.visibilityObserver = new IntersectionObserver((entries) => {
-      const visible = entries.some((entry) => entry.isIntersecting);
-      this.isInView = visible;
-      if (visible && !this.frameRequest && !document.hidden) {
-        this.last = 0;
-        this.frameRequest = requestAnimationFrame((ts) => this.frame(ts));
-      } else if (!visible && this.frameRequest) {
-        cancelAnimationFrame(this.frameRequest);
-        this.frameRequest = 0;
-      }
-    }, { threshold: 0 });
+    this.visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        this.isInView = visible;
+        if (visible && !this.frameRequest && !document.hidden) {
+          this.last = 0;
+          this.frameRequest = requestAnimationFrame((ts) => this.frame(ts));
+        } else if (!visible && this.frameRequest) {
+          cancelAnimationFrame(this.frameRequest);
+          this.frameRequest = 0;
+        }
+      },
+      { threshold: 0 },
+    );
     this.visibilityObserver.observe(canvas);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.frameRequest) {
@@ -1189,6 +1205,7 @@ class Garden {
       f.dir === 1 ? f.x < 1.14 : f.x > -0.14,
     );
     if (nightNow < 0.1) this.fliers.length = 0;
+    this.updateBirdEvent(dt);
   }
 
   frame(ts) {
@@ -1208,6 +1225,7 @@ class Garden {
     this.glowPts.length = 0;
     this.hits.length = 0;
     this.boatLantern = null;
+    this.windowGlows = [];
     this.eyeGlows.length = 0;
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
@@ -1217,8 +1235,10 @@ class Garden {
     this.drawCows();
     this.drawGoats();
     this.drawHens();
+    this.drawEgret();
     this.drawNightAnimals();
     this.drawTree();
+    this.drawBirdEvent();
     this.drawFx(dt);
     this.drawRows();
     // ambient light tint (only on painted pixels)
@@ -1232,6 +1252,1148 @@ class Garden {
     this.drawNightFliers();
     this.drawSky(sky, hour);
     ctx.globalCompositeOperation = "source-over";
+  }
+  /* ---------- Bird visits: kingfisher on the mooring pole (decoration only) ---------- */
+  startKingfisher() {
+    const K = BIRD_EVENT.kingfisher,
+      { w, h, sc } = this,
+      p = this.pole;
+    const r = Math.random();
+    const inDir = Math.random() < 0.5 ? 1 : -1; // 1 = comes from the left, flies right
+    const side = Math.random() < K.pRight ? 1 : -1; // dive side: 1 = right of the pole, -1 = left
+    const e = {
+      kind: "kingfisher",
+      ph: "in",
+      age: 0,
+      dur: 1,
+      t: 0,
+      inDir,
+      outDir: Math.random() < K.pBack ? -inDir : inDir, // back where it came from, or on to the other side
+      px: p.x,
+      py: p.y - 17 * sc,
+      side,
+      diveX: p.x + side * (side > 0 ? K.gapR : K.gapL) * sc,
+      diveY: p.y + 4 * sc,
+      dive: r < K.pCatch + K.pEmpty,
+      catch: r < K.pCatch,
+      fish: false,
+      sitFor: birdRand(K.sit),
+      x: inDir > 0 ? -w * 0.06 : w * 1.06,
+      y: h * (0.08 + Math.random() * 0.1),
+      x0: 0,
+      y0: 0,
+      ty: 0,
+      face: inDir,
+      faceT: inDir,
+      up: 0,
+      hp: 0, // head angle (0 = straight, + = looking down, - = looking up)
+      hpT: 0,
+      hs: 1, // head turned sideways (1 = side view, 0.5 = turned away/toward us)
+      hsT: 1,
+      lean: 0, // body leans forward when it is about to dive
+      leanT: 0,
+      look: 1,
+      pitch: 0,
+      hidden: false,
+      splashed: false,
+      rip: [],
+      spl: [],
+    };
+    e.x0 = e.x;
+    e.y0 = e.y;
+    e.dur = clamp(
+      Math.hypot(e.px - e.x, e.py - e.y) / (K.speed * sc),
+      1.8,
+      4.5,
+    );
+    this.bev = e;
+  }
+  kfGo(e, ph, dur) {
+    e.ph = ph;
+    e.age = 0;
+    e.dur = Math.max(dur, 0.01);
+    e.x0 = e.x;
+    e.y0 = e.y;
+  }
+  kfAway(e) {
+    const { w, h, sc } = this,
+      K = BIRD_EVENT.kingfisher;
+    const tx = e.outDir > 0 ? w * 1.08 : -w * 0.08;
+    e.ty = Math.max(h * 0.06, e.y - h * 0.2);
+    this.kfGo(e, "away", clamp(Math.abs(tx - e.x) / (K.speed * sc), 1.3, 4.5));
+  }
+  kfSplash(e, k) {
+    const sc = this.sc;
+    e.rip.push(
+      { x: e.diveX, y: e.diveY + 1, age: 0 },
+      { x: e.diveX, y: e.diveY + 1, age: -0.2 },
+      { x: e.diveX, y: e.diveY + 1, age: -0.4 },
+    );
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI * (0.15 + 0.7 * Math.random()),
+        sp = (60 + Math.random() * 90) * sc * k;
+      e.spl.push({
+        x: e.diveX + (Math.random() - 0.5) * 6 * sc,
+        y: e.diveY - 1 * sc,
+        vx: Math.cos(a) * sp * 0.6,
+        vy: Math.sin(a) * sp,
+      });
+    }
+  }
+  updateBirdEvent(dt) {
+    const B = BIRD_EVENT,
+      K = B.kingfisher,
+      pole = this.pole;
+    if (!pole) return; // river not drawn yet (very first frame)
+    const { w, sc } = this;
+    const night = !!this.isNight;
+    const e = this.bev;
+
+    // waiting for the next visitor (never at night)
+    if (!e) {
+      if (this.birdWait == null) this.birdWait = birdRand(B.firstDelay);
+      if (night) this.birdWait = Math.max(this.birdWait, B.firstDelay[0]);
+      else this.birdWait -= dt;
+      if (this.birdWait <= 0) this.startVisitor();
+      return;
+    }
+
+    if (e.kind === "egret") {
+      this.updateEgret(dt, e);
+      return;
+    }
+    e.t += dt;
+    e.age += dt;
+    e.px = pole.x;
+    e.py = pole.y - 17 * sc;
+    e.diveX = pole.x + e.side * (e.side > 0 ? K.gapR : K.gapL) * sc;
+    e.diveY = pole.y + 4 * sc;
+    if (e.t > 40) {
+      // safety net: never get stuck
+      this.bev = null;
+      this.birdWait = birdRand(B.gap);
+      return;
+    }
+    // night is coming: fly away (a bird that has started to aim/dive finishes first)
+    if (night && (e.ph === "in" || e.ph === "sit")) {
+      if (e.ph === "in") e.outDir = -e.inDir;
+      this.kfAway(e);
+    }
+
+    // ripples and splash drops
+    e.rip.forEach((r) => (r.age += dt));
+    e.rip = e.rip.filter((r) => r.age < 1.6);
+    e.spl.forEach((q) => {
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.vy += 520 * sc * dt;
+    });
+    e.spl = e.spl.filter((q) => q.y < e.diveY);
+
+    // head, by default straight and in line with the body (sit/aim/hop set their own)
+    if (e.ph !== "sit" && e.ph !== "aim" && e.ph !== "hop") {
+      e.hpT = 0;
+      e.hsT = 1;
+      e.leanT = 0;
+    }
+
+    const ox = e.x,
+      oy = e.y;
+    const p = clamp(e.age / e.dur, 0, 1);
+    const ease = (q) => 1 - (1 - q) * (1 - q);
+    switch (e.ph) {
+      case "in": {
+        const u = 1 - Math.pow(1 - p, 1.7),
+          v = p * p * (3 - 2 * p);
+        e.x = lerp(e.x0, e.px, u);
+        e.y =
+          lerp(e.y0, e.py, v) + Math.sin(p * Math.PI * 3) * 3 * sc * (1 - p);
+        e.up = clamp((p - 0.82) / 0.18, 0, 1);
+        e.faceT = e.inDir;
+        if (p >= 1) {
+          e.x = e.px;
+          e.y = e.py;
+          e.up = 1;
+          e.look = 0.8; // first look: head straight
+          this.kfGo(e, "sit", e.sitFor);
+        }
+        break;
+      }
+      case "sit": {
+        e.x = e.px;
+        e.y = e.py;
+        e.up = 1;
+        e.look -= dt;
+        if (e.look <= 0) {
+          const r = Math.random();
+          e.hsT = 1;
+          if (r < 0.5) {
+            e.hpT = 0.45; // looks down at the water (most of the time)
+            e.look = 1.2 + Math.random() * 1.6;
+          } else if (r < 0.65) {
+            e.hpT = 0; // head straight
+            e.look = 0.6 + Math.random() * 0.9;
+          } else if (r < 0.8) {
+            e.hpT = -0.5; // glances up
+            e.look = 0.5 + Math.random() * 0.7;
+          } else if (r < 0.94) {
+            e.hpT = 0.1; // head turns sideways (left/right look)
+            e.hsT = 0.5;
+            e.look = 0.7 + Math.random() * 0.8;
+          } else {
+            e.faceT = -e.faceT; // turns right around
+            e.hpT = 0.2;
+            e.look = 1 + Math.random();
+          }
+        }
+        if (p >= 1) {
+          if (e.dive) {
+            e.hsT = 1;
+            this.kfGo(e, "aim", birdRand(K.aim));
+          } else this.kfAway(e);
+        }
+        break;
+      }
+      case "aim": {
+        // turns to face the water (left or right of the pole), stares down, locks on
+        e.x = e.px;
+        e.y = e.py;
+        e.up = 1;
+        e.faceT = e.side;
+        e.hsT = 1;
+        const lock = e.age > e.dur - 0.4;
+        e.hpT = lock ? 0.75 : 0.6 + Math.sin(e.age * 6) * 0.08;
+        e.leanT = lock ? 0.35 : 0.12;
+        if (p >= 1) this.kfGo(e, "hop", 0.35);
+        break;
+      }
+      case "hop": {
+        const u = ease(p);
+        e.faceT = e.side;
+        e.x = lerp(e.x0, e.px + e.side * 5 * sc, u);
+        e.y = e.y0 - 11 * sc * u;
+        e.up = 1 - u;
+        if (p >= 1) this.kfGo(e, "plunge", 0.4);
+        break;
+      }
+      case "plunge": {
+        e.faceT = e.side;
+        e.x = lerp(e.x0, e.diveX, p);
+        e.y = lerp(e.y0, e.diveY + 16 * sc, p * p);
+        e.up = 0;
+        if (!e.splashed && e.y >= e.diveY - 10 * sc) {
+          e.splashed = true;
+          this.kfSplash(e, 1);
+        }
+        if (p >= 1) {
+          e.hidden = true;
+          this.kfGo(e, "under", birdRand(K.under));
+        }
+        break;
+      }
+      case "under": {
+        e.x = e.diveX;
+        e.y = e.diveY + 16 * sc;
+        if (p >= 1) {
+          e.hidden = false;
+          e.fish = e.catch;
+          e.faceT = e.outDir;
+          this.kfSplash(e, 0.6);
+          this.kfGo(e, "emerge", 0.45);
+        }
+        break;
+      }
+      case "emerge": {
+        const u = ease(p);
+        e.x = lerp(e.x0, e.diveX + e.outDir * 10 * sc, u);
+        e.y = lerp(e.y0, e.diveY - 18 * sc, u);
+        e.up = 0;
+        e.faceT = e.outDir;
+        if (p >= 1) this.kfAway(e);
+        break;
+      }
+      case "away": {
+        const tx = e.outDir > 0 ? w * 1.08 : -w * 0.08,
+          f = Math.pow(p, 1.4);
+        e.x = lerp(e.x0, tx, f);
+        e.y = lerp(e.y0, e.ty, f);
+        e.up = 1 - clamp(e.age / 0.3, 0, 1);
+        e.faceT = e.outDir;
+        if (p >= 1) {
+          this.bev = null;
+          this.birdWait = birdRand(B.gap);
+          return;
+        }
+        break;
+      }
+    }
+
+    // smooth turning, head movement and body tilt along the direction of travel
+    e.face += (e.faceT - e.face) * (1 - Math.exp(-dt * 10));
+    e.hp += (e.hpT - e.hp) * (1 - Math.exp(-dt * 8));
+    e.hs += (e.hsT - e.hs) * (1 - Math.exp(-dt * 8));
+    e.lean += (e.leanT - e.lean) * (1 - Math.exp(-dt * 6));
+    const mv = Math.hypot(e.x - ox, e.y - oy);
+    const tp =
+      mv > 0.01
+        ? clamp(
+            Math.atan2(e.y - oy, Math.abs(e.x - ox) + 0.0001) * 0.85,
+            -1.4,
+            1.4,
+          )
+        : 0;
+    e.pitch += (tp - e.pitch) * (1 - Math.exp(-dt * 12));
+  }
+  drawBirdEvent() {
+    const e = this.bev;
+    if (!e || e.kind === "egret") return; // the egret is drawn by drawEgret()
+    const { ctx, sc } = this,
+      s = sc * BIRD_EVENT.kingfisher.size;
+    ctx.save();
+    // water ripples and splash drops
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = Math.max(1, 1.1 * sc);
+    e.rip.forEach((r) => {
+      if (r.age < 0) return;
+      const rx = (3 + r.age * 20) * sc;
+      ctx.globalAlpha = (1 - r.age / 1.6) * 0.65;
+      ell(ctx, r.x, r.y, rx, rx * 0.3);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#e8f6ff";
+    e.spl.forEach((q) => {
+      ell(ctx, q.x, q.y, 1.1 * sc, 1.1 * sc);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (!e.hidden) {
+      if (e.ph === "plunge" || e.ph === "emerge") {
+        // the part below the water line is hidden
+        ctx.beginPath();
+        ctx.rect(0, 0, this.w, e.diveY);
+        ctx.clip();
+      }
+      this.drawKingfisher(e, s);
+    }
+    ctx.restore();
+  }
+  /** মাছরাঙা (white-throated kingfisher). Drawn facing right; e.x/e.y = the feet. */
+  drawKingfisher(e, s) {
+    const { ctx, t } = this,
+      up = e.up,
+      tilt = BIRD_EVENT.kingfisher.tilt + e.lean; // body angle while perched
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.scale(e.face, 1);
+    ctx.rotate(lerp(e.pitch, tilt, up)); // flying = level, perched = tilted up
+    ctx.translate(1.5 * s, -1.6 * s); // feet -> body centre
+    const wingA = lerp(-0.5 + Math.sin(t * 34) * 1.5, -1.5, up);
+    const wing = (ang, col) => {
+      ctx.save();
+      ctx.translate(0.2 * s, -1 * s);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
+      ell(ctx, 0, -2.6 * s, 1.45 * s, 2.9 * s);
+      ctx.fill();
+      ctx.restore();
+    };
+    // tail
+    ctx.fillStyle = "#1b7f93";
+    ctx.beginPath();
+    ctx.moveTo(-3.4 * s, -0.8 * s);
+    ctx.lineTo(-7.4 * s, -0.6 * s);
+    ctx.lineTo(-7.3 * s, 0.9 * s);
+    ctx.lineTo(-3.4 * s, 1.3 * s);
+    ctx.closePath();
+    ctx.fill();
+    // far wing (behind the body)
+    wing(wingA + 0.25, "#0c6b7e");
+    // body, blue back, bright rump, white throat
+    ctx.fillStyle = "#b1622f";
+    ell(ctx, 0, 0.3 * s, 4.5 * s, 2.5 * s);
+    ctx.fill();
+    ctx.fillStyle = "#17a2b8";
+    ell(ctx, -0.9 * s, -0.9 * s, 3.5 * s, 1.4 * s, -0.04);
+    ctx.fill();
+    ctx.fillStyle = "#58d0e2";
+    ell(ctx, -3 * s, -0.8 * s, 1.3 * s, 0.7 * s);
+    ctx.fill();
+    ctx.fillStyle = "#f5f0e4";
+    ell(ctx, 2.9 * s, 0.5 * s, 1.8 * s, 1.3 * s);
+    ctx.fill();
+    // near wing
+    wing(wingA, "#1493a8");
+    // head + beak (+ fish). While perched the head has its own angle (e.hp)
+    // measured against the horizon, so it can look straight, down or up
+    // whatever the body angle is.
+    ctx.save();
+    ctx.translate(3.2 * s, -0.3 * s);
+    ctx.rotate(up * (e.hp - tilt + Math.sin(t * 3 + 1) * 0.03));
+    ctx.scale(lerp(1, e.hs, up), 1);
+    ctx.translate(-3.2 * s, 0.3 * s);
+    ctx.fillStyle = "#8c4624";
+    ell(ctx, 4 * s, -0.7 * s, 2.4 * s, 2.2 * s);
+    ctx.fill();
+    ctx.fillStyle = "#d8352a";
+    ctx.beginPath();
+    ctx.moveTo(5.6 * s, -1.5 * s);
+    ctx.lineTo(11.4 * s, -0.5 * s);
+    ctx.lineTo(5.6 * s, 0.5 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#1b1410";
+    ell(ctx, 4.9 * s, -1.3 * s, 0.5 * s, 0.5 * s);
+    ctx.fill();
+    if (e.fish) {
+      ctx.save();
+      ctx.translate(9.6 * s, -0.2 * s);
+      ctx.rotate(1.25 + Math.sin(t * 14) * 0.12 * (1 - up));
+      ctx.fillStyle = "#c3cfdb";
+      ctx.beginPath();
+      ctx.moveTo(-2.4 * s, 0);
+      ctx.lineTo(-4.3 * s, -1.2 * s);
+      ctx.lineTo(-4.3 * s, 1.2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ell(ctx, 0, 0, 2.7 * s, 0.95 * s);
+      ctx.fill();
+      ctx.fillStyle = "#eef3f8";
+      ell(ctx, 0.1 * s, 0.4 * s, 2.1 * s, 0.45 * s);
+      ctx.fill();
+      ctx.fillStyle = "#1e293b";
+      ell(ctx, 1.7 * s, -0.2 * s, 0.28 * s, 0.28 * s);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  /* ---------- Bird visits: white egret (সাদা বক), decoration only ---------- */
+  startVisitor() {
+    if (Math.random() < BIRD_EVENT.pEgret) this.startEgret();
+    else this.startKingfisher();
+  }
+  /** bottom edge of the river (same formula as drawRiverAndBoat) */
+  egBank() {
+    return this.hz + (this.h - this.hz) * (0.2 + 0.03 * this.riverN);
+  }
+  startEgret() {
+    const K = BIRD_EVENT.egret,
+      { w, h, sc } = this;
+    const inDir = Math.random() < 0.5 ? 1 : -1; // 1 = comes from the left
+    const land = Math.random() >= K.pCross;
+    const left = Math.random() < 0.5; // hunts on the left or the right of the tree
+    const hxF = left
+      ? lerp(0.3, 0.43, Math.random())
+      : lerp(0.62, 0.88, Math.random());
+    let lxF =
+      hxF + (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.1);
+    lxF = left ? clamp(lxF, 0.27, 0.44) : clamp(lxF, 0.57, 0.93);
+    const e = {
+      kind: "egret",
+      ph: land ? "in" : "cross",
+      age: 0,
+      dur: 1,
+      t: 0,
+      inDir,
+      outDir: !land ? inDir : Math.random() < K.pBack ? -inDir : inDir,
+      hunt: Math.random() < K.pHunt,
+      catch: Math.random() < K.pCatch,
+      fish: false,
+      lxF, // landing spot (fraction of width)
+      hxF, // hunting spot (fraction of width)
+      landOff: 10 + Math.random() * 8, // landing depth below the river bank
+      x: inDir > 0 ? -w * 0.08 : w * 1.08,
+      y: h * (0.08 + Math.random() * 0.12),
+      x0: 0,
+      y0: 0,
+      ty: h * (0.08 + Math.random() * 0.14),
+      face: inDir,
+      faceT: inDir,
+      fl: 1, // 1 = flying, 0 = standing
+      flT: 1,
+      wf: 1, // wing spread: 1 = open, 0 = folded
+      wfT: 1,
+      cr: 0, // crouch while stalking
+      crT: 0,
+      wp: Math.random() * 6, // walk phase
+      mv: 0, // walking amount
+      fp: Math.random() * 6, // flap phase
+      ps: Math.random() * 6,
+      P: EG_POSE.fly,
+      C: { ...EG_POSE.fly },
+      rate: 8,
+      pitch: 0,
+      splashed: false,
+      sy: 1e9,
+      rip: [],
+      spl: [],
+    };
+    e.x0 = e.x;
+    e.y0 = e.y;
+    if (land) {
+      const lx = w * lxF,
+        ly = this.egBank() + e.landOff * sc;
+      e.dur = clamp(Math.hypot(lx - e.x, ly - e.y) / (K.speed * sc), 3, 7);
+    } else {
+      e.dur = clamp((w * 1.16) / (K.speed * sc), 5, 14);
+    }
+    this.bev = e;
+  }
+  egGo(e, ph, dur) {
+    e.ph = ph;
+    e.age = 0;
+    e.dur = Math.max(dur, 0.01);
+    e.x0 = e.x;
+    e.y0 = e.y;
+  }
+  egAway(e) {
+    const { w, h, sc } = this,
+      K = BIRD_EVENT.egret;
+    if (e.ph === "in") e.outDir = e.inDir; // already flying: just carry on
+    const tx = e.outDir > 0 ? w * 1.08 : -w * 0.08;
+    e.ty = h * (0.07 + Math.random() * 0.1);
+    this.egGo(e, "away", clamp(Math.abs(tx - e.x) / (K.speed * sc), 3.2, 7));
+  }
+  egEnd() {
+    this.bev = null;
+    this.birdWait = birdRand(BIRD_EVENT.gap);
+  }
+  egSplash(e, x, y) {
+    const sc = this.sc;
+    e.sy = y + 1 * sc;
+    e.rip.push({ x, y, age: 0 }, { x, y, age: -0.2 }, { x, y, age: -0.4 });
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI * (0.15 + 0.7 * Math.random()),
+        sp = (50 + Math.random() * 80) * sc;
+      e.spl.push({
+        x: x + (Math.random() - 0.5) * 6 * sc,
+        y: y - 1 * sc,
+        vx: Math.cos(a) * sp * 0.6,
+        vy: Math.sin(a) * sp,
+      });
+    }
+  }
+  updateEgret(dt, e) {
+    const K = BIRD_EVENT.egret,
+      { w, h, sc } = this,
+      s = sc * K.size;
+    e.t += dt;
+    e.age += dt;
+    if (e.t > 60) {
+      // safety net: never get stuck
+      this.egEnd();
+      return;
+    }
+    // night is coming: leave (a bird that has started to strike finishes first)
+    if (this.isNight && ["in", "settle", "walk", "stalk"].includes(e.ph))
+      this.egAway(e);
+
+    // ripples and splash drops
+    e.rip.forEach((r) => (r.age += dt));
+    e.rip = e.rip.filter((r) => r.age < 1.6);
+    e.spl.forEach((q) => {
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.vy += 520 * sc * dt;
+    });
+    e.spl = e.spl.filter((q) => q.y < e.sy);
+
+    // defaults for this frame (the phases below override what they need)
+    e.P = EG_POSE.stand;
+    e.rate = 8;
+    e.flT = 0;
+    e.crT = 0;
+    e.wfT = 0; // wings folded unless a phase opens them
+    let spd = 0;
+    let fr = 9.5; // wing-beat speed
+
+    const ox = e.x,
+      oy = e.y;
+    const p = clamp(e.age / e.dur, 0, 1);
+    const bank = this.egBank(),
+      yHunt = bank - 2.5 * sc,
+      yLand = bank + e.landOff * sc;
+    switch (e.ph) {
+      case "cross": {
+        // just flies across the sky
+        const tx = e.outDir > 0 ? w * 1.08 : -w * 0.08;
+        e.x = lerp(e.x0, tx, p);
+        e.y = lerp(e.y0, e.ty, p) + Math.sin(p * Math.PI * 2.4) * 4 * sc;
+        e.P = EG_POSE.fly;
+        e.flT = 1;
+        e.wfT = 1;
+        e.faceT = e.inDir;
+        if (p >= 1) {
+          this.egEnd();
+          return;
+        }
+        break;
+      }
+      case "in": {
+        // glides down to the grass, flaps harder just before landing
+        const lx = w * e.lxF,
+          u = 1 - Math.pow(1 - p, 1.8),
+          v = Math.pow(p, 1.5);
+        e.x = lerp(e.x0, lx, u);
+        e.y =
+          lerp(e.y0, yLand, v) + Math.sin(p * Math.PI * 3) * 3 * sc * (1 - p);
+        e.P = p > 0.72 ? EG_POSE.land : EG_POSE.fly; // body swings upright for landing
+        e.flT = p > 0.8 ? 0 : 1; // legs come down
+        e.wfT = 1; // wings stay open and flare until touchdown
+        e.faceT = e.inDir;
+        if (p > 0.72) fr = 12;
+        if (p >= 1) {
+          e.x = lx;
+          e.y = yLand;
+          this.egGo(e, "settle", birdRand(K.settle));
+        }
+        break;
+      }
+      case "settle": {
+        e.P = EG_POSE.stand;
+        e.wfT = e.age < 0.35 ? 1 : 0; // a last flutter, then the wings fold
+        if (p >= 1) this.egGo(e, "walk", 40);
+        break;
+      }
+      case "walk": {
+        // slow steps with small pauses towards the water
+        const hx = w * e.hxF,
+          ty = e.hunt ? yHunt : yLand,
+          dx = hx - e.x,
+          dy = ty - e.y,
+          dist = Math.hypot(dx, dy);
+        spd = clamp(0.55 + 0.9 * Math.sin(e.age * 2.3 + e.ps), 0, 1);
+        const step = K.walk * sc * spd * dt;
+        e.P = EG_POSE.walk;
+        if (Math.abs(dx) > 3) e.faceT = dx > 0 ? 1 : -1;
+        if (dist <= Math.max(step, 1.5)) {
+          e.x = hx;
+          e.y = ty;
+          if (e.hunt) this.egGo(e, "stalk", birdRand(K.stalk));
+          else this.egGo(e, "after", birdRand(K.after));
+        } else {
+          e.x += (dx / dist) * step;
+          e.y += (dy / dist) * step;
+        }
+        break;
+      }
+      case "stalk": {
+        // neck lowered, body low, staring at the water
+        e.P = EG_POSE.stalk;
+        e.crT = 1;
+        if (p >= 1) this.egGo(e, "strike", 0.5);
+        break;
+      }
+      case "strike": {
+        // body leans forward, the neck shoots out and the head goes into the water
+        e.P = EG_POSE.strike;
+        e.rate = 20;
+        if (!e.splashed && e.C.y > -3) {
+          e.splashed = true;
+          this.egSplash(e, e.x + e.faceT * 27 * s, e.y - 1.5 * s);
+        }
+        if (p >= 1) this.egGo(e, "under", birdRand(K.under));
+        break;
+      }
+      case "under": {
+        // the head is under the water: nothing of it is drawn (like the kingfisher's dive)
+        e.P = EG_POSE.strike;
+        e.rate = 10;
+        if (p >= 1) {
+          e.fish = e.catch;
+          this.egSplash(e, e.x + e.faceT * 27 * s, e.y - 1.5 * s);
+          this.egGo(e, "lift", 0.6);
+        }
+        break;
+      }
+      case "lift": {
+        // the head comes up out of the water, with the fish if it caught one
+        e.P = EG_POSE.lift;
+        e.rate = 7;
+        if (p >= 1) this.egGo(e, "after", birdRand(K.after));
+        break;
+      }
+      case "after": {
+        // a caught fish is thrown back and swallowed before the bird leaves
+        if (e.fish && e.age > e.dur * 0.6) e.fish = false;
+        e.P = e.fish
+          ? e.age > e.dur * 0.3
+            ? EG_POSE.toss
+            : EG_POSE.up
+          : EG_POSE.stand;
+        e.rate = 7;
+        if (e.age > e.dur * 0.55) e.faceT = e.outDir; // turns towards the way out
+        if (p >= 1) this.egAway(e);
+        break;
+      }
+      case "away": {
+        const tx = e.outDir > 0 ? w * 1.08 : -w * 0.08,
+          f = Math.pow(p, 1.2),
+          g = 1 - Math.pow(1 - p, 1.7);
+        e.x = lerp(e.x0, tx, f);
+        e.y = lerp(e.y0, e.ty, g);
+        e.P = EG_POSE.fly;
+        e.flT = 1;
+        e.wfT = 1;
+        e.faceT = e.outDir;
+        if (e.age < 1.2) fr = 12.5;
+        if (p >= 1) {
+          this.egEnd();
+          return;
+        }
+        break;
+      }
+    }
+
+    // smooth turning, body and head movement
+    e.face += (e.faceT - e.face) * (1 - Math.exp(-dt * 9));
+    e.fl += (e.flT - e.fl) * (1 - Math.exp(-dt * 6));
+    e.cr += (e.crT - e.cr) * (1 - Math.exp(-dt * 3));
+    e.wf += (e.wfT - e.wf) * (1 - Math.exp(-dt * 6));
+    e.mv += (spd - e.mv) * (1 - Math.exp(-dt * 8));
+    e.wp += dt * 10.5 * e.mv;
+    e.fp += dt * fr;
+    const kp = 1 - Math.exp(-dt * e.rate);
+    ["x", "y", "L", "sa", "b", "by", "bx", "ba"].forEach(
+      (k) => (e.C[k] += (e.P[k] - e.C[k]) * kp),
+    );
+    const dm = Math.hypot(e.x - ox, e.y - oy);
+    const tp =
+      dm > 0.01
+        ? clamp(
+            Math.atan2(e.y - oy, Math.abs(e.x - ox) + 0.0001) * 0.6,
+            -0.6,
+            0.6,
+          )
+        : 0;
+    e.pitch += (tp - e.pitch) * (1 - Math.exp(-dt * 6));
+  }
+  drawEgret() {
+    const e = this.bev;
+    if (!e || e.kind !== "egret") return;
+    const { ctx, sc, t } = this,
+      s = sc * BIRD_EVENT.egret.size,
+      fl = e.fl;
+    // how much the feet are in the shallow water (0 = on the grass)
+    const wd =
+      (1 - fl) * clamp(1 - (e.y - (this.egBank() - 2.5 * sc)) / (7 * sc), 0, 1);
+    ctx.save();
+    if (fl < 0.9) {
+      // ground shadow
+      ctx.fillStyle = `rgba(0,0,0,${0.16 * (1 - fl) * (1 - wd)})`;
+      ell(ctx, e.x, e.y + 0.6 * s, 9 * s, 1.9 * s);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = Math.max(1, 1.1 * sc);
+    if (wd > 0.02) {
+      // little rings around the feet while wading
+      for (let i = 0; i < 2; i++) {
+        const k = (t * 0.5 + i * 0.5) % 1;
+        ctx.globalAlpha = (1 - k) * 0.6 * wd;
+        ell(ctx, e.x, e.y + 0.5 * s, (4 + k * 6) * s, (1 + k * 1.6) * s);
+        ctx.stroke();
+      }
+    }
+    e.rip.forEach((r) => {
+      if (r.age < 0) return;
+      const rx = (3 + r.age * 20) * sc;
+      ctx.globalAlpha = (1 - r.age / 1.6) * 0.65;
+      ell(ctx, r.x, r.y, rx, rx * 0.3);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#e8f6ff";
+    e.spl.forEach((q) => {
+      ell(ctx, q.x, q.y, 1.1 * sc, 1.1 * sc);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    this.drawEgretBird(e, s);
+    ctx.restore();
+  }
+  /** সাদা বক (egret). Drawn facing right; e.x/e.y = point between the feet. */
+  drawEgretBird(e, s) {
+    const { ctx, t } = this,
+      fl = e.fl, // 1 = flying, 0 = on the ground
+      wf = e.wf, // wing spread: 1 = open, 0 = folded
+      P = e.C,
+      th = e.fp, // wing-beat phase (both wings share it, so they always move together)
+      bob = Math.cos(th) * 0.9 * fl * wf, // body rises with every down-stroke
+      bx = P.bx * (1 - fl),
+      by = P.by + bob,
+      ba = P.ba,
+      ca = Math.cos(ba),
+      sa = Math.sin(ba),
+      line = "rgba(72,84,98,.55)",
+      soft = "rgba(72,84,98,.32)",
+      lw = Math.max(0.8, 0.8 * s),
+      WY = -1.5; // water surface (local units): whatever is lower is hidden under the water
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.scale(e.face, 1);
+    // tilt around the body centre along the climb / descent
+    ctx.translate(0, by * s);
+    ctx.rotate(e.pitch * fl);
+    ctx.translate(0, -by * s);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    // keep everything that goes below the water surface hidden (like the kingfisher's dive)
+    const aboveWater = (fn) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-200 * s, -200 * s, 400 * s, (200 + WY) * s);
+      ctx.clip();
+      fn();
+      ctx.restore();
+    };
+
+    // ---- wings: ONE shared phase for both, built from an arm + a hand with fanned primaries ----
+    const flyWing = (far) => {
+      if (wf < 0.06) return;
+      const u = (Math.sin(th) + 1) / 2, // 1 = top of the up-stroke
+        flap = lerp(2.35, -0.55, u),
+        a = lerp(-1.5, flap, wf),
+        bend = 0.45 * Math.cos(th) * wf, // wing tips lag behind the stroke
+        k = 0.45 + 0.55 * wf,
+        L1 = 9.5 * k,
+        L2 = 12.5 * k;
+      const col = far ? "#d9e1e8" : "#ffffff",
+        edge = far ? "rgba(72,84,98,.25)" : soft;
+      ctx.save();
+      ctx.translate(bx * s, by * s);
+      ctx.rotate(ba);
+      ctx.translate(
+        1.6 * s + (far ? -0.6 * s : 0),
+        (-2.5 + (far ? -0.7 : 0)) * s,
+      );
+      ctx.rotate(a);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = lw * 0.8;
+      // secondaries along the trailing edge of the arm
+      for (let i = 0; i < 5; i++) {
+        const yy = -L1 * (0.1 + 0.19 * i) * s,
+          ang = Math.PI - 0.32 - i * 0.05,
+          len = (6.4 - i * 0.3) * k * s;
+        ell(
+          ctx,
+          Math.cos(ang) * len * 0.5,
+          yy + Math.sin(ang) * len * 0.5,
+          len * 0.5,
+          1.15 * s,
+          ang,
+        );
+        ctx.fill();
+        ctx.stroke();
+      }
+      // arm blade
+      ctx.beginPath();
+      ctx.moveTo(1.5 * s, 0);
+      ctx.quadraticCurveTo(2.6 * s, -L1 * 0.5 * s, 1.3 * s, -L1 * s);
+      ctx.lineTo(-1.8 * s, -L1 * s);
+      ctx.lineTo(-3 * s, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // hand: primaries fanned out from the wrist
+      ctx.translate(0, -L1 * s);
+      ctx.rotate(bend);
+      for (let i = 0; i < 7; i++) {
+        const ang =
+            lerp(0.1, -0.55, i / 6) + 0.1 * Math.sin(th - i * 0.35) * wf,
+          len = L2 * (1 - 0.05 * i) * s,
+          ax = Math.sin(ang),
+          ay = -Math.cos(ang);
+        ell(
+          ctx,
+          ax * len * 0.5,
+          ay * len * 0.5,
+          len * 0.5,
+          1.3 * s,
+          ang - Math.PI / 2,
+        );
+        ctx.fill();
+        ctx.stroke();
+      }
+      ell(ctx, -0.3 * s, -3 * s, 2.3 * s, 4.6 * s);
+      ctx.fill();
+      ctx.restore();
+    };
+    // wing folded along the body (standing / walking)
+    const foldedWing = () => {
+      ctx.save();
+      ctx.translate(bx * s, by * s);
+      ctx.rotate(ba);
+      ctx.globalAlpha = clamp((0.5 - wf) / 0.35);
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = line;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(5.8 * s, -2.6 * s);
+      ctx.quadraticCurveTo(-1 * s, -4.8 * s, -9 * s, -2.2 * s);
+      ctx.lineTo(-17.5 * s, 1.8 * s); // primaries reaching past the rump
+      ctx.quadraticCurveTo(-8 * s, 4.4 * s, 0.5 * s, 3.6 * s);
+      ctx.quadraticCurveTo(5.5 * s, 2.6 * s, 5.8 * s, -2.6 * s);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(72,84,98,.28)";
+      ctx.lineWidth = lw * 0.7;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo((3.5 - i * 2.2) * s, (-2.6 + i * 1.5) * s);
+        ctx.quadraticCurveTo(
+          (-4 - i * 2) * s,
+          (-2.6 + i * 1.8) * s,
+          (-13 + i * 1.6) * s,
+          (0.2 + i * 1.1) * s,
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    flyWing(true); // far wing
+
+    // ---- legs: two-joint legs, the heel bends backwards like a real bird's ----
+    const hipY = by + 3.2,
+      l1 = 10.2,
+      l2 = 10.2;
+    const leg = (hx, ph, col) => {
+      const sw = Math.sin(e.wp + ph) * e.mv,
+        lift = Math.max(0, Math.cos(e.wp + ph)) * e.mv;
+      const hx0 = bx + hx,
+        fx = lerp(hx + sw * 4.5, hx0 - 17, fl),
+        fy = lerp(-lift * 4, by + 6.5, fl);
+      let dx = fx - hx0,
+        dy = fy - hipY,
+        d = Math.hypot(dx, dy) || 0.001;
+      const dd = Math.min(d, l1 + l2 - 0.05),
+        ux = dx / d,
+        uy = dy / d,
+        a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd),
+        hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      let kx = hx0 + ux * a - uy * hh,
+        ky = hipY + uy * a + ux * hh; // knee, pushed backwards
+      if (kx > hx0 + ux * a) {
+        kx = hx0 + ux * a + uy * hh;
+        ky = hipY + uy * a - ux * hh;
+      }
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(1, 1.15 * s);
+      ctx.beginPath();
+      ctx.moveTo(hx0 * s, hipY * s);
+      ctx.lineTo(kx * s, ky * s);
+      ctx.lineTo(fx * s, fy * s);
+      ctx.stroke();
+      // toes
+      ctx.lineWidth = Math.max(0.9, 0.9 * s);
+      ctx.beginPath();
+      ctx.moveTo(fx * s, fy * s);
+      ctx.lineTo((fx + 3.6 - 6 * fl) * s, (fy + 0.3 - 0.4 * fl) * s);
+      ctx.moveTo(fx * s, fy * s);
+      ctx.lineTo((fx - 1.4 * (1 - fl)) * s, (fy + 0.2) * s);
+      ctx.stroke();
+    };
+    leg(-2.5, Math.PI, "#3a3f45");
+    leg(1.5, 0, "#1f2326");
+
+    // ---- tail + body ----
+    ctx.save();
+    ctx.translate(bx * s, by * s);
+    ctx.rotate(ba);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = line;
+    ctx.fillStyle = "#f4f6f4";
+    const spread = 0.05 + 0.12 * fl;
+    for (let i = -1; i <= 1; i++) {
+      ell(
+        ctx,
+        -13 * s,
+        (0.9 + i * 0.9) * s,
+        5.4 * s,
+        1.5 * s,
+        0.1 + i * spread,
+      );
+      ctx.fill();
+      ctx.stroke();
+    }
+    const bodyShapes = () => {
+      ell(ctx, 0, 0, 10.5 * s, 4.7 * s);
+      ctx.fill();
+      ell(ctx, -6.5 * s, 0.9 * s, 6.5 * s, 3.1 * s, 0.12);
+      ctx.fill();
+      ell(ctx, 6.6 * s, -0.7 * s, 4.7 * s, 3.9 * s);
+      ctx.fill();
+    };
+    ctx.fillStyle = line;
+    ctx.strokeStyle = line;
+    ctx.lineWidth = lw * 1.9;
+    [
+      [0, 0, 10.5, 4.7, 0],
+      [-6.5, 0.9, 6.5, 3.1, 0.12],
+      [6.6, -0.7, 4.7, 3.9, 0],
+    ].forEach(([x, y, rx, ry, r]) => {
+      ell(ctx, x * s, y * s, rx * s, ry * s, r);
+      ctx.stroke();
+    });
+    ctx.fillStyle = "#fbfcfa";
+    bodyShapes();
+    ctx.fillStyle = "#e4e9ee";
+    ell(ctx, -0.5 * s, 2.5 * s, 8 * s, 1.8 * s);
+    ctx.fill();
+    // fine lacy back plumes
+    ctx.strokeStyle = "rgba(110,124,140,.35)";
+    ctx.lineWidth = Math.max(0.6, 0.6 * s);
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo((3 - i * 2.4) * s, -4.2 * s);
+      ctx.quadraticCurveTo(
+        (-4 - i * 2.4) * s,
+        (-5.2 + i * 0.3) * s,
+        (-12 - i * 1.4) * s,
+        (0.8 + i * 0.5) * s,
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (wf < 0.5) foldedWing();
+
+    // ---- neck: tapered S-curve whose length never changes ----
+    const S = { x: bx + 8 * ca + 1 * sa, y: by + 8 * sa - 1 * ca };
+    const hw = {
+      x: P.x + Math.sin(e.wp * 2) * 1.2 * e.mv + Math.sin(t * 1.7 + e.ps) * 0.4,
+      y: P.y + Math.sin(e.wp * 2 + 1) * 0.5 * e.mv,
+    };
+    const pts = egNeck(S, hw, P.L, P.sa);
+    const H = pts[pts.length - 1];
+    const N = pts.length - 1;
+    const side = (sgn) =>
+      pts.map((p, i) => {
+        const a = pts[Math.max(0, i - 1)],
+          b = pts[Math.min(N, i + 1)],
+          dx = b.x - a.x,
+          dy = b.y - a.y,
+          m = Math.hypot(dx, dy) || 1,
+          u = i / N,
+          w = lerp(3.3, 1.55, Math.pow(u, 0.7)) / 2;
+        return { x: p.x + (-dy / m) * w * sgn, y: p.y + (dx / m) * w * sgn };
+      });
+    const A = side(1),
+      B = side(-1);
+    aboveWater(() => {
+      ctx.beginPath();
+      ctx.moveTo(A[0].x * s, A[0].y * s);
+      A.forEach((p) => ctx.lineTo(p.x * s, p.y * s));
+      for (let i = N; i >= 0; i--) ctx.lineTo(B[i].x * s, B[i].y * s);
+      ctx.closePath();
+      ctx.fillStyle = "#fbfcfa";
+      ctx.fill();
+      ctx.strokeStyle = line;
+      ctx.lineWidth = lw;
+      [A, B].forEach((E) => {
+        ctx.beginPath();
+        ctx.moveTo(E[3].x * s, E[3].y * s);
+        for (let i = 4; i <= N; i++) ctx.lineTo(E[i].x * s, E[i].y * s);
+        ctx.stroke();
+      });
+    });
+
+    // near wing (in front of the neck base)
+    if (wf < 0.5) foldedWing();
+    flyWing(false);
+
+    // ---- head, beak, eye (+ fish) ----
+    const dx = Math.cos(P.b),
+      dy = Math.sin(P.b),
+      nx = -dy,
+      ny = dx;
+    aboveWater(() => {
+      ctx.fillStyle = "#fbfcfa";
+      ctx.strokeStyle = line;
+      ctx.lineWidth = lw;
+      ell(ctx, H.x * s, H.y * s, 3.1 * s, 1.85 * s, P.b);
+      ctx.fill();
+      ctx.stroke();
+      // beak (long dagger) + mouth line
+      ctx.fillStyle = "#f2c230";
+      ctx.beginPath();
+      ctx.moveTo((H.x + dx * 2 + nx * 1.0) * s, (H.y + dy * 2 + ny * 1.0) * s);
+      ctx.lineTo((H.x + dx * 11.2) * s, (H.y + dy * 11.2) * s);
+      ctx.lineTo((H.x + dx * 2 - nx * 0.9) * s, (H.y + dy * 2 - ny * 0.9) * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(150,110,20,.6)";
+      ctx.lineWidth = Math.max(0.5, 0.5 * s);
+      ctx.beginPath();
+      ctx.moveTo(
+        (H.x + dx * 2.2 - nx * 0.1) * s,
+        (H.y + dy * 2.2 - ny * 0.1) * s,
+      );
+      ctx.lineTo(
+        (H.x + dx * 9.2 - nx * 0.05) * s,
+        (H.y + dy * 9.2 - ny * 0.05) * s,
+      );
+      ctx.stroke();
+      // yellow face skin + eye
+      ctx.fillStyle = "#e9d56a";
+      ell(
+        ctx,
+        (H.x + dx * 1.7 - nx * 0.5) * s,
+        (H.y + dy * 1.7 - ny * 0.5) * s,
+        1.1 * s,
+        0.6 * s,
+        P.b,
+      );
+      ctx.fill();
+      ctx.fillStyle = "#1e293b";
+      ell(
+        ctx,
+        (H.x + dx * 1.0 - nx * 0.55) * s,
+        (H.y + dy * 1.0 - ny * 0.55) * s,
+        0.45 * s,
+        0.45 * s,
+      );
+      ctx.fill();
+      if (e.fish) {
+        const fs = s * 1.35;
+        ctx.save();
+        ctx.translate((H.x + dx * 8.6) * s, (H.y + dy * 8.6) * s);
+        ctx.rotate(P.b + 1.35 + Math.sin(t * 14) * 0.14);
+        ctx.fillStyle = "#c3cfdb";
+        ctx.beginPath();
+        ctx.moveTo(-2.4 * fs, 0);
+        ctx.lineTo(-4.3 * fs, -1.2 * fs);
+        ctx.lineTo(-4.3 * fs, 1.2 * fs);
+        ctx.closePath();
+        ctx.fill();
+        ell(ctx, 0, 0, 2.7 * fs, 0.95 * fs);
+        ctx.fill();
+        ctx.fillStyle = "#eef3f8";
+        ell(ctx, 0.1 * fs, 0.4 * fs, 2.1 * fs, 0.45 * fs);
+        ctx.fill();
+        ctx.fillStyle = "#1e293b";
+        ell(ctx, 1.7 * fs, -0.2 * fs, 0.28 * fs, 0.28 * fs);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    // water closing around the neck while the head is under (what happens below is not shown)
+    const sub = pts.findIndex((p) => p.y > WY);
+    if (sub > 0) {
+      const q = pts[sub];
+      ctx.strokeStyle = "rgba(255,255,255,.75)";
+      ctx.fillStyle = "rgba(220,238,255,.35)";
+      ctx.lineWidth = Math.max(0.8, 0.8 * s);
+      ell(ctx, q.x * s, WY * s, 2.6 * s, 0.8 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /* ---------- background & birds ---------- */
@@ -1309,6 +2471,51 @@ class Garden {
     ctx.fill();
     ctx.stroke();
   }
+  /** বাদুড়ের ডানার আঙুলের হাড় ও বাহু (পর্দার সামনে, তাই আগে আঁকা হয়) */
+  batWingBones(sd, s, wy, ty, span) {
+    const { ctx } = this,
+      ex = sd * s;
+    const T = { x: ex * span, y: ty },
+      B = { x: ex * 0.6, y: 1.7 * s },
+      W = { x: ex * span * 0.54, y: wy };
+    ctx.beginPath();
+    [0, 0.33, 0.66, 1].forEach((k) => {
+      ctx.moveTo(W.x, W.y);
+      ctx.lineTo(lerp(T.x, B.x, k), lerp(T.y, B.y, k));
+    });
+    ctx.moveTo(0, -0.3 * s);
+    ctx.quadraticCurveTo(ex * span * 0.28, wy - 0.55 * s, W.x, W.y);
+    ctx.moveTo(W.x, W.y); // বুড়ো আঙুলের নখ
+    ctx.lineTo(W.x + sd * 0.12 * s, W.y - 0.7 * s);
+    ctx.stroke();
+  }
+  /** প্যাঁচার ডানার পালকের ভাগ-রেখা */
+  owlWingFeathers(sd, s, wy, ty, span) {
+    const { ctx } = this,
+      ex = sd * s;
+    const T = { x: ex * span, y: ty },
+      B = { x: ex * 0.6, y: 1.7 * s },
+      W = { x: ex * span * 0.54, y: wy };
+    ctx.beginPath();
+    [0.2, 0.4, 0.6, 0.8].forEach((k) => {
+      ctx.moveTo(lerp(W.x, T.x, k * 0.8 + 0.1), lerp(W.y, T.y, k * 0.8 + 0.1));
+      ctx.lineTo(lerp(T.x, B.x, k), lerp(T.y, B.y, k) + 0.4 * s);
+    });
+    ctx.stroke();
+    // ডানার গায়ের ছিটে ছিটে দাগ
+    ctx.fillStyle = "rgba(120,88,44,.7)";
+    for (let q = 0; q < 6; q++) {
+      const k = 0.2 + q * 0.12;
+      ell(
+        ctx,
+        lerp(ex * 0.8, ex * span * 0.8, k) + ((q % 2) - 0.5) * 0.3 * s,
+        lerp(0.2 * s, (wy + ty) / 2, k) + (q % 3) * 0.25 * s,
+        0.16 * s,
+        0.16 * s,
+      );
+      ctx.fill();
+    }
+  }
   drawBat(x, y, f, sc) {
     const { ctx, t } = this,
       s = f.s * sc * 3.6;
@@ -1318,27 +2525,63 @@ class Garden {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(f.dir * 0.08 + Math.sin(t * 2.3 + f.p) * 0.06);
-    ctx.fillStyle = "#080a14";
-    ctx.strokeStyle = "rgba(165,180,230,.4)";
-    ctx.lineWidth = 1.6;
     ctx.lineJoin = "round";
-    // ১) কান + মাথা (সবচেয়ে সামনে)
+    ctx.lineCap = "round";
+    // ১) চোখের ঝিলিক, নাক, কানের ভেতর (সবচেয়ে সামনে)
+    ctx.fillStyle = "rgba(255,185,140,.95)";
+    [-1, 1].forEach((sd) => {
+      ell(ctx, sd * 0.32 * s, -1.45 * s, 0.09 * s, 0.09 * s);
+      ctx.fill();
+    });
+    ctx.fillStyle = "#3a2230";
+    ell(ctx, 0, -1.0 * s, 0.2 * s, 0.14 * s);
+    ctx.fill();
+    ctx.fillStyle = "#4a2a3c";
     [-1, 1].forEach((sd) => {
       ctx.beginPath();
-      ctx.moveTo(sd * 0.15 * s, -2 * s);
-      ctx.lineTo(sd * 0.75 * s, -3.1 * s);
-      ctx.lineTo(sd * 0.95 * s, -1.8 * s);
+      ctx.moveTo(sd * 0.3 * s, -2.0 * s);
+      ctx.lineTo(sd * 0.7 * s, -2.8 * s);
+      ctx.lineTo(sd * 0.8 * s, -1.95 * s);
       ctx.closePath();
       ctx.fill();
     });
+    // ২) মাথা
+    ctx.fillStyle = "#1c1519";
+    ctx.strokeStyle = "rgba(165,180,230,.4)";
+    ctx.lineWidth = 1.5;
     ell(ctx, 0, -1.3 * s, 0.85 * s, 0.8 * s);
     ctx.fill();
     ctx.stroke();
-    // ২) শরীর
+    // ৩) লম্বা সূঁচালো কান
+    [-1, 1].forEach((sd) => {
+      ctx.beginPath();
+      ctx.moveTo(sd * 0.12 * s, -1.95 * s);
+      ctx.lineTo(sd * 0.7 * s, -3.4 * s);
+      ctx.lineTo(sd * 1.05 * s, -1.75 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    // ৪) শরীর ও ছোট পা
     ell(ctx, 0, 0.6 * s, 0.95 * s, 1.7 * s);
     ctx.fill();
     ctx.stroke();
-    // ৩) ডানা (সবার পেছনে)
+    ctx.strokeStyle = "#0b0a10";
+    ctx.lineWidth = Math.max(1, 0.12 * s);
+    ctx.beginPath();
+    [-1, 1].forEach((sd) => {
+      ctx.moveTo(sd * 0.3 * s, 2.2 * s);
+      ctx.lineTo(sd * 0.6 * s, 3.0 * s);
+      ctx.lineTo(sd * 0.45 * s, 3.25 * s);
+    });
+    ctx.stroke();
+    // ৫) ডানা: আগে আঙুলের হাড়, সবার পেছনে পর্দা
+    ctx.strokeStyle = "rgba(150,165,215,.5)";
+    ctx.lineWidth = Math.max(1, 0.1 * s);
+    [-1, 1].forEach((sd) => this.batWingBones(sd, s, wy, ty, 5));
+    ctx.fillStyle = "#130e18";
+    ctx.strokeStyle = "rgba(165,180,230,.4)";
+    ctx.lineWidth = 1.6;
     [-1, 1].forEach((sd) => this.flyWing(sd, s, wy, ty, 5, -1));
     ctx.restore();
   }
@@ -1353,34 +2596,63 @@ class Garden {
     ctx.translate(x, y);
     ctx.rotate(f.dir * 0.05);
     ctx.lineJoin = "round";
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = "rgba(230,225,200,.25)";
-    // ১) চোখ ও ঠোঁট (সবচেয়ে সামনে)
-    ctx.fillStyle = "#14110d";
+    ctx.lineCap = "round";
+    // ১) চোখ, চোখের ছায়া ও ঠোঁট (সবচেয়ে সামনে)
+    ctx.fillStyle = "#0d0a08";
     [-1, 1].forEach((sd) => {
-      ell(ctx, sd * 0.8 * s, -1.9 * s, 0.5 * s, 0.55 * s);
+      ell(ctx, sd * 0.78 * s, -1.75 * s, 0.42 * s, 0.5 * s);
       ctx.fill();
     });
-    ctx.fillStyle = "#d8b04c";
+    ctx.fillStyle = "rgba(255,255,255,.8)";
+    [-1, 1].forEach((sd) => {
+      ell(ctx, sd * 0.68 * s, -1.9 * s, 0.1 * s, 0.1 * s);
+      ctx.fill();
+    });
+    ctx.fillStyle = "rgba(120,90,50,.35)";
+    [-1, 1].forEach((sd) => {
+      ell(ctx, sd * 0.78 * s, -1.75 * s, 0.64 * s, 0.74 * s);
+      ctx.fill();
+    });
+    ctx.fillStyle = "#d9c9a0";
     ctx.beginPath();
-    ctx.moveTo(-0.28 * s, -1.3 * s);
-    ctx.lineTo(0.28 * s, -1.3 * s);
-    ctx.lineTo(0, -0.6 * s);
+    ctx.moveTo(-0.22 * s, -1.45 * s);
+    ctx.lineTo(0.22 * s, -1.45 * s);
+    ctx.lineTo(0, -0.75 * s);
     ctx.closePath();
     ctx.fill();
-    // ২) মুখের গোল ডিস্ক
-    ctx.fillStyle = "#f7f2e6";
-    [-1, 1].forEach((sd) => {
-      ell(ctx, sd * 0.8 * s, -1.85 * s, 1.05 * s, 1.2 * s);
+    // ২) হৃদয়াকৃতি মুখের ডিস্ক
+    ctx.fillStyle = "#f6f0e1";
+    ctx.strokeStyle = "rgba(168,128,70,.75)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -3.1 * s);
+    ctx.bezierCurveTo(0.5 * s, -3.9 * s, 2.2 * s, -3.9 * s, 2.7 * s, -2.6 * s);
+    ctx.bezierCurveTo(3.0 * s, -1.2 * s, 1.6 * s, 0, 0, 0.5 * s);
+    ctx.bezierCurveTo(-1.6 * s, 0, -3.0 * s, -1.2 * s, -2.7 * s, -2.6 * s);
+    ctx.bezierCurveTo(-2.2 * s, -3.9 * s, -0.5 * s, -3.9 * s, 0, -3.1 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // ৩) মাথার সোনালি-বাদামি পেছন
+    ctx.fillStyle = "#cfae72";
+    ell(ctx, 0, -1.8 * s, 2.25 * s, 1.95 * s);
+    ctx.fill();
+    // ৪) বুক (ছিটে দাগ) ও শরীর
+    ctx.fillStyle = "rgba(138,106,60,.6)";
+    [
+      [-0.6, 0.2],
+      [0.5, 0.7],
+      [-0.3, 1.5],
+      [0.7, 1.9],
+      [-0.8, 2.4],
+    ].forEach(([px, py]) => {
+      ell(ctx, px * s, py * s, 0.12 * s, 0.14 * s);
       ctx.fill();
     });
-    // ৩) মাথা
-    ctx.fillStyle = "#e4dcc7";
-    ell(ctx, 0, -1.9 * s, 1.9 * s, 1.7 * s);
-    ctx.fill();
-    // ৪) শরীর ও লেজ
+    ctx.fillStyle = "#efe7d3";
     ell(ctx, 0, 1.2 * s, 1.7 * s, 2.5 * s);
     ctx.fill();
+    ctx.fillStyle = "#d8c08a"; // ছোট লেজ
     ctx.beginPath();
     ctx.moveTo(-1.1 * s, 3.1 * s);
     ctx.lineTo(-0.9 * s, 5.2 * s);
@@ -1388,8 +2660,13 @@ class Garden {
     ctx.lineTo(1.1 * s, 3.1 * s);
     ctx.closePath();
     ctx.fill();
-    // ৫) ডানা (সবার পেছনে)
-    ctx.fillStyle = "#bfa982";
+    // ৫) ডানা: পালকের রেখা আগে, সোনালি পর্দা সবার পেছনে
+    ctx.strokeStyle = "rgba(90,66,36,.55)";
+    ctx.lineWidth = 1;
+    [-1, 1].forEach((sd) => this.owlWingFeathers(sd, s, wy, ty, 6.4));
+    ctx.fillStyle = "#c6a56a";
+    ctx.strokeStyle = "rgba(230,225,200,.25)";
+    ctx.lineWidth = 1.4;
     [-1, 1].forEach((sd) => this.flyWing(sd, s, wy, ty, 6.4, 0.7));
     ctx.restore();
   }
@@ -1397,25 +2674,53 @@ class Garden {
   drawSky(sky, hour) {
     const { ctx, w, h, hz, sc, t } = this,
       night = clamp((0.72 - sky.amb) / 0.4);
-    // clouds
+    // clouds — ফুলে ওঠা কিউমুলাস মেঘ: আলো-ছায়ার স্তর, সমতল তলা, ধীরে ফোলা-কমা
+    // (এই ফেজে destination-over: যা আগে আঁকা হয় তা সামনে থাকে, তাই চূড়ার আলো → শরীর → নিচের ছায়া)
     const cc = mix([70, 80, 120], [255, 255, 255], sky.amb),
-      gray = mix(cc, [140, 146, 158], this.wilt * 0.7);
+      storm = this.wilt * 0.7,
+      cBody = mix(cc, [150, 156, 168], storm),
+      cLit = mix(cBody, [255, 255, 255], 0.55 * (1 - storm)),
+      cShade = mix(
+        mix(cBody, [96, 112, 142], 0.42 + storm * 0.2),
+        sky.bot,
+        0.22 * (1 - night),
+      );
     const nC = 3 + Math.round(this.wilt * 3);
     for (let i = 0; i < nC; i++) {
       const c = this.clouds[i],
         x = (((c.x + t * c.v) % 1.3) - 0.15) * w,
         y = c.y * h,
-        s = c.s * sc * 38;
-      ctx.fillStyle = rgb(gray, 0.85);
-      [
-        [0, 0, 1],
-        [0.9, 0.15, 0.8],
-        [-0.9, 0.2, 0.7],
-        [0.3, -0.35, 0.8],
-      ].forEach(([dx, dy, k]) => {
-        ell(ctx, x + dx * s, y + dy * s, s * k * 1.1, s * k * 0.7);
+        s = c.s * sc * 38,
+        n = 7 + (i % 3),
+        puffs = [];
+      for (let j = 0; j < n; j++) {
+        const u = (j / (n - 1)) * 2 - 1,
+          dome = 1 - Math.pow(Math.abs(u), 1.7),
+          r = s * (0.38 + 0.42 * dome * (0.75 + 0.5 * hash(i * 11 + j, 41))),
+          br = Math.sin(t * 0.25 + j * 1.7 + i) * 0.04;
+        puffs.push({
+          x: x + u * s * 1.45,
+          y: y - dome * s * 0.42 + (hash(i * 7 + j, 42) - 0.5) * s * 0.12,
+          r: r * (1 + br),
+        });
+      }
+      ctx.fillStyle = rgb(cLit, 0.9); // ১) রোদ পড়া চূড়া
+      puffs.forEach((p) => {
+        ell(ctx, p.x - p.r * 0.12, p.y - p.r * 0.22, p.r * 0.78, p.r * 0.62);
         ctx.fill();
       });
+      ctx.fillStyle = rgb(cBody, 0.95); // ২) মেঘের শরীর
+      puffs.forEach((p) => {
+        ell(ctx, p.x, p.y, p.r * 1.02, p.r * 0.82);
+        ctx.fill();
+      });
+      ctx.fillStyle = rgb(cShade, 0.9); // ৩) নিচের ছায়া ও সমতল তলা
+      puffs.forEach((p) => {
+        ell(ctx, p.x + p.r * 0.05, p.y + p.r * 0.28, p.r * 1.0, p.r * 0.7);
+        ctx.fill();
+      });
+      ell(ctx, x, y + s * 0.34, s * 1.65, s * 0.22);
+      ctx.fill();
     }
     // sun
     const sp = (hour - 5.8) / 13;
@@ -1503,31 +2808,184 @@ class Garden {
       hsl(140 - wl * 40, 38 - wl * 10, 55),
     );
 
-    // Distant village tree-clumps & tiny thatched huts on the far river bank
-    const hutCol = hsl(32, 32, 42),
-      roofCol = hsl(28, 38, 30),
-      treeCol = hsl(136 - wl * 35, 36, 40);
-    [0.14, 0.78, 0.85].forEach((rx, i) => {
-      const hx = w * rx,
-        hy = hz - 2 * sc;
-      // tree bush behind hut
-      ctx.fillStyle = treeCol;
-      ell(ctx, hx - 12 * sc, hy - 5 * sc, 12 * sc, 8 * sc);
+    // গ্রামের দূরের ঘরবাড়ি: টিনের চালার ঘর, খড়ের কুঁড়েঘর, খড়ের গাদা, কলাগাছ ও ঝোপ
+    const baseY = hz - 2 * sc;
+    const gshadow = (x, y, rx) => {
+      ctx.fillStyle = "rgba(20,40,20,.22)";
+      ell(ctx, x, y + 0.6 * sc, rx, 1.5 * sc);
       ctx.fill();
-      ell(ctx, hx + 13 * sc, hy - 4 * sc, 10 * sc, 7 * sc);
+    };
+    const bush = (x, y, r, l) => {
+      ctx.fillStyle = hsl(136 - wl * 35, 38, l - 6);
+      ell(ctx, x, y - r * 0.55, r * 1.15, r * 0.75);
       ctx.fill();
-      // hut wall
-      ctx.fillStyle = hutCol;
-      ctx.fillRect(hx - 8 * sc, hy - 6 * sc, 16 * sc, 7 * sc);
-      // pitched village roof (চালা)
-      ctx.fillStyle = roofCol;
+      ctx.fillStyle = hsl(138 - wl * 35, 40, l + 4);
+      ell(ctx, x - r * 0.25, y - r * 0.8, r * 0.8, r * 0.55);
+      ctx.fill();
+    };
+    const banana = (x, y, k) => {
+      ctx.strokeStyle = "#6b5a3a";
+      ctx.lineWidth = 1.3 * sc * k;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(hx - 11 * sc, hy - 6 * sc);
-      ctx.lineTo(hx, hy - 12 * sc);
-      ctx.lineTo(hx + 11 * sc, hy - 6 * sc);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y - 8 * sc * k);
+      ctx.stroke();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i - 2) * 0.62;
+        ctx.fillStyle = hsl(112 - wl * 30 + i * 3, 46, 36 + (i % 2) * 6);
+        ell(
+          ctx,
+          x + Math.cos(a) * 4 * sc * k,
+          y - 8 * sc * k + Math.sin(a) * 3.2 * sc * k,
+          4.6 * sc * k,
+          1.3 * sc * k,
+          a,
+        );
+        ctx.fill();
+      }
+    };
+    // টিনের চালার পাকা-কাঁচা ঘর
+    const tinHouse = (x, y, k) => {
+      const u = sc * k;
+      gshadow(x, y, 15 * u);
+      ctx.fillStyle = hsl(34, 30, 60); // মাটির দেয়াল
+      ctx.fillRect(x - 9 * u, y - 7.5 * u, 18 * u, 8 * u);
+      ctx.fillStyle = hsl(34, 28, 48); // ভিত
+      ctx.fillRect(x - 9 * u, y - 1.2 * u, 18 * u, 1.4 * u);
+      ctx.fillStyle = "#3c2818"; // দরজা
+      ctx.fillRect(x + 2.2 * u, y - 5.8 * u, 4 * u, 5.8 * u);
+      ctx.fillStyle = "#d9b46c"; // জানালা (রাতে আলো জ্বলে)
+      ctx.fillRect(x - 6.5 * u, y - 5.8 * u, 4 * u, 3.2 * u);
+      ctx.strokeStyle = "#3c2818";
+      ctx.lineWidth = Math.max(0.6, 0.7 * u);
+      ctx.strokeRect(x - 6.5 * u, y - 5.8 * u, 4 * u, 3.2 * u);
+      ctx.beginPath();
+      ctx.moveTo(x - 4.5 * u, y - 5.8 * u);
+      ctx.lineTo(x - 4.5 * u, y - 2.6 * u);
+      ctx.moveTo(x - 6.5 * u, y - 4.2 * u);
+      ctx.lineTo(x - 2.5 * u, y - 4.2 * u);
+      ctx.stroke();
+      this.windowGlows.push({ x: x - 4.5 * u, y: y - 4.2 * u, r: 8 * u });
+      // টিনের চালা
+      const rg = ctx.createLinearGradient(0, y - 14.5 * u, 0, y - 6.5 * u);
+      rg.addColorStop(0, "#b3bec5");
+      rg.addColorStop(1, "#7f8c95");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(x - 14 * u, y - 6.5 * u);
+      ctx.lineTo(x - 8 * u, y - 14.5 * u);
+      ctx.lineTo(x + 8 * u, y - 14.5 * u);
+      ctx.lineTo(x + 14 * u, y - 6.5 * u);
       ctx.closePath();
       ctx.fill();
+      ctx.lineWidth = Math.max(0.5, 0.6 * sc);
+      ctx.strokeStyle = "rgba(255,255,255,.3)"; // ঢেউ-টিনের খাঁজ
+      ctx.beginPath();
+      for (let i = -6; i <= 6; i++) {
+        const bx = i * 2.1 * u;
+        ctx.moveTo(x + bx, y - 6.5 * u);
+        ctx.lineTo(x + bx * 0.571, y - 14.5 * u);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(120,70,40,.28)"; // মরচের দাগ
+      ctx.beginPath();
+      ctx.moveTo(x - 6.3 * u, y - 6.5 * u);
+      ctx.lineTo(x - 3.6 * u, y - 11 * u);
+      ctx.moveTo(x + 8.4 * u, y - 6.5 * u);
+      ctx.lineTo(x + 4.8 * u, y - 12 * u);
+      ctx.stroke();
+      ctx.strokeStyle = "#dfe6ea"; // চালের মট্কা
+      ctx.lineWidth = Math.max(0.8, 1.1 * u);
+      ctx.beginPath();
+      ctx.moveTo(x - 8 * u, y - 14.5 * u);
+      ctx.lineTo(x + 8 * u, y - 14.5 * u);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(0,0,0,.25)"; // কার্নিশের ছায়া
+      ctx.fillRect(x - 9 * u, y - 6.5 * u, 18 * u, 1.2 * u);
+    };
+    // খড়ের চালের কুঁড়েঘর
+    const thatchHut = (x, y, k, tone) => {
+      const u = sc * k;
+      gshadow(x, y, 13 * u);
+      ctx.fillStyle = hsl(28, 30, 48 + tone); // মাটির দেয়াল
+      ctx.fillRect(x - 7 * u, y - 5.5 * u, 14 * u, 6 * u);
+      ctx.fillStyle = hsl(28, 28, 38 + tone);
+      ctx.fillRect(x - 7 * u, y - 1.2 * u, 14 * u, 1.2 * u);
+      ctx.fillStyle = "#2b1c12"; // খিলান দরজা
+      ctx.beginPath();
+      ctx.moveTo(x - 1.8 * u, y);
+      ctx.lineTo(x - 1.8 * u, y - 3.6 * u);
+      ctx.quadraticCurveTo(x, y - 5.6 * u, x + 1.8 * u, y - 3.6 * u);
+      ctx.lineTo(x + 1.8 * u, y);
+      ctx.fill();
+      this.windowGlows.push({ x, y: y - 2 * u, r: 5 * u });
+      const tg = ctx.createLinearGradient(0, y - 16 * u, 0, y - 3 * u);
+      tg.addColorStop(0, hsl(44, 52, 60 + tone));
+      tg.addColorStop(1, hsl(36, 46, 38 + tone));
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.moveTo(x + 12 * u, y - 3.6 * u);
+      ctx.quadraticCurveTo(x + 9 * u, y - 11 * u, x + 1.2 * u, y - 15.5 * u);
+      ctx.quadraticCurveTo(x, y - 16.3 * u, x - 1.2 * u, y - 15.5 * u);
+      ctx.quadraticCurveTo(x - 9 * u, y - 11 * u, x - 12 * u, y - 3.6 * u);
+      for (let i = 0; i < 12; i++) {
+        // ঝালর
+        ctx.lineTo(x - 12 * u + (i + 0.5) * 2 * u, y - 2.2 * u);
+        ctx.lineTo(x - 12 * u + (i + 1) * 2 * u, y - 3.6 * u);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(70,45,15,.3)"; // খড়ের আঁশ
+      ctx.lineWidth = Math.max(0.5, 0.7 * sc);
+      ctx.beginPath();
+      for (let i = 0; i < 11; i++) {
+        const bx = (i - 5) * 2.2 * u;
+        ctx.moveTo(x + bx * 0.35, y - 13 * u);
+        ctx.lineTo(x + bx, y - 4 * u);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(60,38,12,.45)"; // বাঁধন-দড়ি
+      ctx.lineWidth = Math.max(0.6, 0.9 * sc);
+      ctx.beginPath();
+      ctx.moveTo(x - 9.4 * u, y - 7.4 * u);
+      ctx.quadraticCurveTo(x, y - 9.6 * u, x + 9.4 * u, y - 7.4 * u);
+      ctx.stroke();
+      ctx.fillStyle = hsl(34, 40, 30 + tone); // মাথার খড়ের আঁটি
+      ell(ctx, x, y - 15.6 * u, 1.7 * u, 0.9 * u);
+      ctx.fill();
+    };
+    const haystack = (x, y, k) => {
+      const u = sc * k;
+      gshadow(x, y, 6 * u);
+      ctx.fillStyle = hsl(42, 50, 54);
+      ctx.beginPath();
+      ctx.moveTo(x - 5 * u, y);
+      ctx.quadraticCurveTo(x - 5.6 * u, y - 6 * u, x, y - 9 * u);
+      ctx.quadraticCurveTo(x + 5.6 * u, y - 6 * u, x + 5 * u, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(90,60,20,.32)";
+      ctx.lineWidth = Math.max(0.5, 0.6 * sc);
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        ctx.moveTo(x + (i - 2) * 0.5 * u, y - 8 * u);
+        ctx.lineTo(x + (i - 2) * 1.9 * u, y - 0.6 * u);
+      }
+      ctx.stroke();
+    };
+    const huts = [0.14, 0.78, 0.85];
+    huts.forEach((rx) => {
+      const hx = w * rx;
+      bush(hx - 14 * sc, baseY, 9 * sc, 40);
+      bush(hx + 15 * sc, baseY, 8 * sc, 42);
     });
+    tinHouse(w * 0.14, baseY, 1);
+    banana(w * 0.14 + 16 * sc, baseY + 0.5 * sc, 1);
+    haystack(w * 0.78 - 18 * sc, baseY, 0.8);
+    thatchHut(w * 0.78, baseY, 1, 0);
+    thatchHut(w * 0.85, baseY, 0.78, -4);
+    banana(w * 0.85 + 13 * sc, baseY + 0.5 * sc, 0.8);
   }
 
   drawGround() {
@@ -1538,29 +2996,98 @@ class Garden {
     g.addColorStop(1, hsl(138 - wl * 42, 44 - wl * 14, 32));
     ctx.fillStyle = g;
     ctx.fillRect(0, hz, w, h - hz + 1);
-    const n = 75 + Math.round(this.lush * 95);
+    // Pasture grass (the kind cows and goats eat): thick tufts of tapered blades,
+    // a few with seed heads, plus clover patches with tiny white flowers.
+    const n = 170 + Math.round(this.lush * 190);
     ctx.lineCap = "round";
+    const buckets = [[], [], [], []],
+      seeds = [],
+      clovers = [];
     for (let i = 0; i < n; i++) {
       const yn = hash(i, 32);
       if (yn < 0.24) continue; // keep grass blades out of the river band
       const x = hash(i, 31) * w,
         y = hz + (h - hz) * yn,
-        s = sc * (0.45 + 0.7 * yn);
-      const sw = Math.sin(t * 1.5 + i) * 2 * s;
-      ctx.strokeStyle = hsl(122 - wl * 40, 46 - wl * 12, 26 + yn * 12);
-      ctx.lineWidth = Math.max(1, 1.3 * s);
+        s = sc * (0.45 + 0.7 * yn),
+        nb = 9 + Math.floor(hash(i, 33) * 5),
+        sw = Math.sin(t * 1.5 + i) * 1.6 * s;
+      for (let b = 0; b < nb; b++) {
+        const k = hash(i * 13 + b, 34),
+          hb = (10 + k * 13) * s,
+          lean = (b / (nb - 1) - 0.5) * 10 * s + sw * (hb / (14 * s)),
+          bx = x + (b / (nb - 1) - 0.5) * 5 * s;
+        buckets[(b + i) % 4].push([bx, y, lean, hb, 1.05 * s]);
+      }
+      if (i % 6 === 0) seeds.push([x + 2 * s, y, s, sw, hash(i, 35)]);
+      if (i % 7 === 0) clovers.push([x - 5 * s, y + 1.5 * s, s, i]);
+    }
+    // soft darker base under every tuft is the ground gradient; now the blades, one fill per shade
+    const lit = [20, 27, 35, 44];
+    buckets.forEach((list, k) => {
+      ctx.fillStyle = hsl(118 - wl * 40 + k * 3, 48 - wl * 14, lit[k] + 4);
       ctx.beginPath();
-      for (let k = -1; k <= 1; k++) {
-        ctx.moveTo(x + k * 2 * s, y);
+      list.forEach(([bx, y, lean, hb, wd]) => {
+        ctx.moveTo(bx - wd, y);
         ctx.quadraticCurveTo(
-          x + k * 2 * s,
-          y - 6 * s,
-          x + k * 3 * s + sw,
-          y - (9 + hash(i, 40 + k) * 5) * s,
+          bx - wd * 0.3 + lean * 0.25,
+          y - hb * 0.6,
+          bx + lean,
+          y - hb,
+        );
+        ctx.quadraticCurveTo(
+          bx + wd * 0.3 + lean * 0.45,
+          y - hb * 0.55,
+          bx + wd,
+          y,
+        );
+      });
+      ctx.fill();
+    });
+    // seed heads on thin stalks (like real pasture grass)
+    ctx.strokeStyle = hsl(70 - wl * 20, 30, 46 - wl * 8);
+    ctx.lineWidth = Math.max(0.8, 0.8 * sc);
+    ctx.beginPath();
+    seeds.forEach(([x, y, s, sw, k]) => {
+      const hh = (20 + k * 8) * s,
+        tx = x + sw * 1.2 + 2 * s;
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 0.5 * s, y - hh * 0.6, tx, y - hh);
+      for (let m = 0; m < 3; m++) {
+        ctx.moveTo(tx, y - hh + m * 1.6 * s);
+        ctx.lineTo(
+          tx + (m - 1) * 1.8 * s + 1.2 * s,
+          y - hh - 4 * s + m * 1.2 * s,
         );
       }
-      ctx.stroke();
-    }
+    });
+    ctx.stroke();
+    // clover patches
+    clovers.forEach(([x, y, s, i]) => {
+      ctx.fillStyle = hsl(128 - wl * 40, 46 - wl * 12, 36 + (i % 3) * 3);
+      for (let m = 0; m < 5; m++) {
+        const cx = x + (m - 2) * 2.3 * s,
+          cy = y - Math.abs(m - 2) * 0.5 * s - 0.8 * s;
+        for (let l = 0; l < 3; l++) {
+          const a = -1.57 + (l - 1) * 2.1;
+          ell(
+            ctx,
+            cx + Math.cos(a) * 1.1 * s,
+            cy + Math.sin(a) * 1.1 * s,
+            1.15 * s,
+            1.15 * s,
+          );
+          ctx.fill();
+        }
+      }
+      if (i % 14 === 0) {
+        ctx.fillStyle = "rgba(255,255,255,.9)";
+        ell(ctx, x, y - 3.4 * s, 1.1 * s, 1.1 * s);
+        ctx.fill();
+        ctx.fillStyle = "#e8c93a";
+        ell(ctx, x, y - 3.4 * s, 0.4 * s, 0.4 * s);
+        ctx.fill();
+      }
+    });
   }
 
   /* ---------- Village River, Swimming Fish & Moored Swaying Boat ---------- */
@@ -1627,38 +3154,202 @@ class Garden {
       ctx.save();
       ctx.translate(fx, fy);
       ctx.scale(f.dir, 1);
+      const L = fs;
+      // শরীরের পুরুত্বের নকশা (নাক থেকে লেজের গোড়া পর্যন্ত)
+      const prof = [
+        [0, 0],
+        [0.05, 0.2],
+        [0.2, 0.4],
+        [0.42, 0.47],
+        [0.68, 0.33],
+        [0.9, 0.17],
+        [1, 0.12],
+      ];
+      const hAt = (u) => {
+        for (let q = 1; q < prof.length; q++)
+          if (u <= prof[q][0]) {
+            const a = prof[q - 1],
+              b = prof[q],
+              k = (u - a[0]) / (b[0] - a[0]);
+            return lerp(a[1], b[1], k * k * (3 - 2 * k)) * L;
+          }
+        return prof[prof.length - 1][1] * L;
+      };
+      const xAt = (u) => L * (1 - 1.85 * u);
+      const cAt = (u) => wag * L * 0.55 * u * u; // লেজের দিকে শরীর বাঁকে
+      const us = [
+        0, 0.015, 0.04, 0.08, 0.13, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68,
+        0.76, 0.84, 0.92, 1,
+      ];
+      const top = us.map((u) => [xAt(u), cAt(u) - hAt(u) * 0.95]);
+      const bot = us.map((u) => [xAt(u), cAt(u) + hAt(u) * 1.02]);
+      const tx = xAt(1),
+        tc = cAt(1),
+        tsw = wag * L * 0.9;
 
-      // Tail fin
+      // কাঁটাযুক্ত লেজ (দুই ভাগ)
       ctx.fillStyle = f.col.fin;
       ctx.beginPath();
-      ctx.moveTo(-fs * 0.85, 0);
-      ctx.lineTo(-fs * 1.55, -fs * 0.55 + wag * fs);
-      ctx.lineTo(-fs * 1.4, wag * fs * 0.5);
-      ctx.lineTo(-fs * 1.55, fs * 0.55 + wag * fs);
+      ctx.moveTo(tx + 0.1 * L, tc - 0.1 * L);
+      ctx.quadraticCurveTo(
+        tx - 0.3 * L,
+        tc - 0.4 * L + tsw * 0.4,
+        tx - 0.85 * L,
+        tc - 0.7 * L + tsw,
+      );
+      ctx.quadraticCurveTo(
+        tx - 0.5 * L,
+        tc - 0.2 * L + tsw * 0.6,
+        tx - 0.55 * L,
+        tc + tsw * 0.55,
+      );
+      ctx.quadraticCurveTo(
+        tx - 0.5 * L,
+        tc + 0.25 * L + tsw * 0.6,
+        tx - 0.85 * L,
+        tc + 0.7 * L + tsw,
+      );
+      ctx.quadraticCurveTo(
+        tx - 0.3 * L,
+        tc + 0.4 * L + tsw * 0.4,
+        tx + 0.1 * L,
+        tc + 0.1 * L,
+      );
       ctx.closePath();
       ctx.fill();
-
-      // Dorsal fin
+      ctx.strokeStyle = "rgba(255,255,255,.3)";
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(-fs * 0.2, -fs * 0.42);
-      ctx.lineTo(fs * 0.1, -fs * 0.78);
-      ctx.lineTo(fs * 0.35, -fs * 0.38);
+      [
+        [-0.85, -0.7],
+        [-0.6, -0.3],
+        [-0.55, 0],
+        [-0.6, 0.3],
+        [-0.85, 0.7],
+      ].forEach(([dx, dy]) => {
+        ctx.moveTo(tx + 0.05 * L, tc);
+        ctx.lineTo(tx + dx * L, tc + dy * L + tsw);
+      });
+      ctx.stroke();
+      // পিঠের পাখনা, পেটের পাখনা
+      const dA = top[6],
+        dB = top[10];
+      ctx.fillStyle = f.col.fin;
+      ctx.beginPath();
+      ctx.moveTo(dA[0], dA[1] + 0.06 * L);
+      ctx.quadraticCurveTo(
+        dA[0] - 0.05 * L,
+        dA[1] - 0.6 * L,
+        dA[0] - 0.35 * L,
+        dA[1] - 0.42 * L + wag * L * 0.1,
+      );
+      ctx.quadraticCurveTo(
+        dB[0] + 0.05 * L,
+        dB[1] - 0.2 * L,
+        dB[0],
+        dB[1] + 0.06 * L,
+      );
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(bot[7][0], bot[7][1] - 0.05 * L);
+      ctx.lineTo(bot[7][0] - 0.2 * L, bot[7][1] + 0.38 * L);
+      ctx.lineTo(bot[9][0], bot[9][1] - 0.05 * L);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(bot[11][0], bot[11][1] - 0.05 * L);
+      ctx.lineTo(bot[12][0] - 0.12 * L, bot[12][1] + 0.36 * L + wag * L * 0.1);
+      ctx.lineTo(bot[13][0], bot[13][1] - 0.05 * L);
       ctx.closePath();
       ctx.fill();
 
-      // Fish body
-      ctx.fillStyle = f.col.body;
-      ell(ctx, 0, 0, fs, fs * 0.46);
+      // শরীর
+      const body = () => {
+        ctx.beginPath();
+        ctx.moveTo(top[0][0], top[0][1]);
+        for (let q = 1; q < top.length; q++) ctx.lineTo(top[q][0], top[q][1]);
+        for (let q = bot.length - 1; q >= 0; q--)
+          ctx.lineTo(bot[q][0], bot[q][1]);
+        ctx.closePath();
+      };
+      const bg = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+      bg.addColorStop(0, f.col.body);
+      bg.addColorStop(0.5, f.col.body);
+      bg.addColorStop(0.85, f.col.belly);
+      bg.addColorStop(1, f.col.belly);
+      ctx.fillStyle = bg;
+      body();
       ctx.fill();
-
-      // Lighter belly highlight
-      ctx.fillStyle = f.col.belly;
-      ell(ctx, fs * 0.08, fs * 0.14, fs * 0.72, fs * 0.22);
+      const sg = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+      sg.addColorStop(0, "rgba(0,20,40,.3)");
+      sg.addColorStop(0.45, "rgba(0,0,0,0)");
+      sg.addColorStop(1, "rgba(255,255,255,.18)");
+      ctx.fillStyle = sg;
+      body();
       ctx.fill();
-
-      // Eye
-      ctx.fillStyle = "#1e293b";
-      ell(ctx, fs * 0.58, -fs * 0.1, fs * 0.11, fs * 0.11);
+      // আঁশের ছাপ
+      ctx.strokeStyle = "rgba(255,255,255,.16)";
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (let cu = 0.26; cu < 0.85; cu += 0.085)
+        for (let ro = -1; ro <= 1; ro++) {
+          const ry = ro * 0.16 * L;
+          if (Math.abs(ry) > hAt(cu) * 0.8) continue;
+          const px = xAt(cu),
+            py = cAt(cu) + ry + (cu % 0.17 < 0.085 ? 0.07 * L : 0),
+            r = 0.1 * L;
+          ctx.moveTo(
+            px + Math.cos(Math.PI - 1.1) * r,
+            py + Math.sin(Math.PI - 1.1) * r,
+          );
+          ctx.arc(px, py, r, Math.PI - 1.1, Math.PI + 1.1);
+        }
+      ctx.stroke();
+      // কান্কো ও পার্শ্বরেখা
+      ctx.strokeStyle = "rgba(0,0,0,.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(xAt(0.2), cAt(0.2) - hAt(0.2) * 0.8);
+      ctx.quadraticCurveTo(
+        xAt(0.2) - 0.12 * L,
+        cAt(0.2),
+        xAt(0.2),
+        cAt(0.2) + hAt(0.2) * 0.8,
+      );
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.28)";
+      ctx.beginPath();
+      for (let q = 5; q < us.length - 1; q++) {
+        const px = xAt(us[q]),
+          py = cAt(us[q]) - 0.04 * L;
+        q === 5 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      // বুকের পাখনা (নড়ে)
+      ctx.save();
+      ctx.translate(xAt(0.24), cAt(0.24) + 0.14 * L);
+      ctx.rotate(-0.45 + Math.sin(t * 5 + f.p) * 0.3);
+      ctx.fillStyle = f.col.fin;
+      ell(ctx, -0.18 * L, 0, 0.26 * L, 0.07 * L);
+      ctx.fill();
+      ctx.restore();
+      // মুখ ও চোখ
+      ctx.strokeStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath();
+      ctx.moveTo(xAt(0.005), cAt(0) + 0.05 * L);
+      ctx.lineTo(xAt(0.06), cAt(0.06) + 0.1 * L);
+      ctx.stroke();
+      const ex = xAt(0.1),
+        ey = cAt(0.1) - 0.1 * L;
+      ctx.fillStyle = "#f3ecd0";
+      ell(ctx, ex, ey, 0.105 * L, 0.105 * L);
+      ctx.fill();
+      ctx.fillStyle = "#101826";
+      ell(ctx, ex + 0.01 * L, ey, 0.065 * L, 0.065 * L);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      ell(ctx, ex + 0.03 * L, ey - 0.025 * L, 0.02 * L, 0.02 * L);
       ctx.fill();
       ctx.restore();
     }
@@ -1688,31 +3379,140 @@ class Garden {
     }
     ctx.restore();
     this.drawDucks(ry0, rH);
-    // Riverbank reeds (কাশবন / নলখাগড়া) swaying gently
-    ctx.strokeStyle = hsl(112 - this.wilt * 40, 44, 30);
-    ctx.lineWidth = 1.5 * sc;
-    ctx.lineCap = "round";
+    // Riverbank kash flowers (কাশফুল) swaying in the wind
     [0.06, 0.31, 0.92].forEach((rx, gIdx) => {
       const baseX = w * rx,
         baseY = ry1 + 2 * sc;
-      for (let i = 0; i < 5; i++) {
-        const x = baseX + (i - 2) * 3.5 * sc;
-        const sw = Math.sin(t * 1.5 + gIdx + i * 0.7) * 2.5 * sc;
+      ctx.lineCap = "round";
+      // long green leaf blades at the foot of the clump
+      for (let i = 0; i < 9; i++) {
+        const k = hash(gIdx * 10 + i, 5),
+          dr = (i / 8 - 0.5) * 2,
+          x = baseX + dr * 7 * sc,
+          hh = (22 + k * 14) * sc,
+          sw = Math.sin(t * 1.3 + gIdx + i * 0.6) * 2 * sc;
+        ctx.strokeStyle = hsl(100 - this.wilt * 35, 38, 26 + k * 10);
+        ctx.lineWidth = 1.3 * sc;
         ctx.beginPath();
         ctx.moveTo(x, baseY);
         ctx.quadraticCurveTo(
-          x,
-          baseY - 9 * sc,
-          x + sw,
-          baseY - (16 + (i % 3) * 3) * sc,
+          x + dr * 6 * sc,
+          baseY - hh * 0.65,
+          x + dr * (12 + k * 6) * sc + sw,
+          baseY - hh,
         );
         ctx.stroke();
+      }
+      // tall stems, each with a long silky white plume
+      const nS = 6;
+      for (let i = 0; i < nS; i++) {
+        const k = hash(gIdx * 10 + i, 7),
+          H = (46 + k * 20 + (gIdx % 2) * 6) * sc,
+          lean = (i / (nS - 1) - 0.5) * 16 * sc,
+          sw =
+            Math.sin(t * 1.2 + gIdx * 1.7 + i * 0.8) * 3.4 * sc +
+            Math.sin(t * 2.3 + i + gIdx) * 0.9 * sc,
+          bx = baseX + (i - 2.5) * 1.6 * sc,
+          tx = bx + lean + sw,
+          ty = baseY - H,
+          cx = bx + lean * 0.4,
+          cy = baseY - H * 0.55;
+        // stem
+        ctx.strokeStyle = hsl(68, 24, 44 - this.wilt * 8);
+        ctx.lineWidth = 1.1 * sc;
+        ctx.beginPath();
+        ctx.moveTo(bx, baseY);
+        ctx.quadraticCurveTo(cx, cy, tx, ty);
+        ctx.stroke();
+        // plume axis: starts on the stem, ends a little above it, bowing with the wind
+        const u0 = 0.6,
+          Ax = (1 - u0) * (1 - u0) * bx + 2 * (1 - u0) * u0 * cx + u0 * u0 * tx,
+          Ay =
+            (1 - u0) * (1 - u0) * baseY + 2 * (1 - u0) * u0 * cy + u0 * u0 * ty,
+          PL = H * 0.42,
+          Bx = tx + sw * 0.5,
+          By = ty - PL * 0.28,
+          Cx = (Ax + Bx) / 2 + sw * 0.7,
+          Cy = (Ay + By) / 2;
+        const pts = [];
+        for (let m = 0; m <= 10; m++) {
+          const u = m / 10,
+            mu = 1 - u;
+          pts.push({
+            x: mu * mu * Ax + 2 * mu * u * Cx + u * u * Bx,
+            y: mu * mu * Ay + 2 * mu * u * Cy + u * u * By,
+          });
+        }
+        const Wmax = PL * 0.2,
+          wd = (u) =>
+            Wmax *
+            Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.92 + 0.04)), 0.8),
+          nrm = (m) => {
+            const a = pts[Math.max(0, m - 1)],
+              b = pts[Math.min(10, m + 1)],
+              dx = b.x - a.x,
+              dy = b.y - a.y,
+              l = Math.hypot(dx, dy) || 1;
+            return { x: -dy / l, y: dx / l, tx: dx / l, ty: dy / l };
+          };
+        const white = hsl(42, 14 - this.wilt * 6, 95 - this.wilt * 16);
+        // soft fluffy body
+        ctx.fillStyle = hsl(42, 14 - this.wilt * 6, 95 - this.wilt * 16, 0.78);
+        ctx.beginPath();
+        for (let m = 0; m <= 10; m++) {
+          const n = nrm(m),
+            q = wd(m / 10);
+          if (m === 0) ctx.moveTo(pts[m].x + n.x * q, pts[m].y + n.y * q);
+          else ctx.lineTo(pts[m].x + n.x * q, pts[m].y + n.y * q);
+        }
+        for (let m = 10; m >= 0; m--) {
+          const n = nrm(m),
+            q = wd(m / 10);
+          ctx.lineTo(pts[m].x - n.x * q, pts[m].y - n.y * q);
+        }
+        ctx.closePath();
+        ctx.fill();
+        // silvery shade on one side
+        ctx.fillStyle = "rgba(170,165,150,0.22)";
+        ctx.beginPath();
+        for (let m = 0; m <= 10; m++) {
+          const n = nrm(m),
+            q = wd(m / 10);
+          if (m === 0) ctx.moveTo(pts[m].x, pts[m].y);
+          else ctx.lineTo(pts[m].x - n.x * q, pts[m].y - n.y * q);
+        }
+        for (let m = 10; m >= 0; m--) ctx.lineTo(pts[m].x, pts[m].y);
+        ctx.closePath();
+        ctx.fill();
+        // fine feathery strands
+        ctx.strokeStyle = white;
+        ctx.lineWidth = Math.max(0.6, 0.65 * sc);
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        for (let m = 0; m < 22; m++) {
+          const u = 0.04 + (m / 21) * 0.94,
+            mi = Math.min(10, Math.round(u * 10)),
+            n = nrm(mi),
+            side = m % 2 ? 1 : -1,
+            q = wd(u) * (1.05 + 0.5 * hash(m + i * 31, gIdx + 3)),
+            fl = PL * (0.1 + 0.08 * hash(m, i + 9)),
+            ox = pts[mi].x,
+            oy = pts[mi].y;
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(
+            ox + n.x * q * side + n.tx * fl + sw * 0.05,
+            oy + n.y * q * side + n.ty * fl,
+          );
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     });
 
     // Moored Village Boat (বাঁধা নৌকা) gently swaying in the wind & ripples
     const postX = w * 0.13;
     const postY = ry0 + rH * 0.34;
+    this.pole = { x: postX, y: postY };
     const bobY = Math.sin(t * 1.45) * 2.1 * sc;
     const driftX = Math.cos(t * 0.95) * 3.8 * sc;
     const tilt = Math.sin(t * 1.25 + 0.4) * 0.045;
@@ -1745,8 +3545,8 @@ class Garden {
     ctx.stroke();
 
     // Boat bow tip world position for the mooring rope
-    const bowX = boatX - Math.cos(tilt) * 33 * sc;
-    const bowY = boatY - Math.sin(tilt) * 33 * sc - 5 * sc;
+    const bowX = boatX - Math.cos(tilt) * 36 * sc;
+    const bowY = boatY - Math.sin(tilt) * 36 * sc - 8 * sc;
 
     // Slack rope tying boat to the post
     ctx.strokeStyle = "#d6c3a5";
@@ -1771,54 +3571,195 @@ class Garden {
     ell(ctx, 0, 5 * sc, 31 * sc, 4 * sc);
     ctx.fill();
 
-    // Arched bamboo canopy (নৌকার ছই)
-    ctx.fillStyle = "#c89d66";
+    // ---- গ্রামের ছইওয়ালা নৌকা: বাঁকানো গলুই, রঙিন পাড়, বাঁশের ছই, লগি ও বৈঠা ----
+    const U = sc;
+    const sheer = (x) => (-0.5 - 8.5 * Math.pow(Math.abs(x) / 37, 2.6)) * U;
+    const keel = (x) =>
+      (7.5 * (1 - Math.pow(Math.abs(x) / 37, 2.4)) -
+        9 * Math.pow(Math.abs(x) / 37, 2.4)) *
+      U;
+    const hullPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(-37 * U, sheer(-37));
+      for (let x = -35; x <= 37; x += 2) ctx.lineTo(x * U, sheer(x));
+      for (let x = 37; x >= -37; x -= 2) ctx.lineTo(x * U, keel(x));
+      ctx.closePath();
+    };
+    // দূরের পাশের ভেতরের তক্তা
+    ctx.fillStyle = "#6a4526";
     ctx.beginPath();
-    ctx.moveTo(-12 * sc, -2 * sc);
-    ctx.quadraticCurveTo(0, -18 * sc, 13 * sc, -2 * sc);
+    for (let x = -37; x <= 37; x += 2)
+      x === -37 ? ctx.moveTo(x * U, sheer(x)) : ctx.lineTo(x * U, sheer(x));
+    for (let x = 37; x >= -37; x -= 2)
+      ctx.lineTo(
+        x * U,
+        sheer(x) - 2.4 * U * (1 - Math.pow(Math.abs(x) / 37, 2)),
+      );
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "#8c6239";
-    ctx.lineWidth = 1.2 * sc;
-    ctx.stroke();
-    // Canopy ribs
-    ctx.beginPath();
-    ctx.moveTo(-4 * sc, -2 * sc);
-    ctx.quadraticCurveTo(-2 * sc, -13 * sc, -3 * sc, -9.5 * sc);
-    ctx.moveTo(5 * sc, -2 * sc);
-    ctx.quadraticCurveTo(4 * sc, -13 * sc, 4.5 * sc, -9.2 * sc);
-    ctx.stroke();
-
-    // Boat wooden hull (গলুই সহ নৌকার খোল)
-    ctx.fillStyle = "#4a2e1b";
-    ctx.beginPath();
-    ctx.moveTo(-34 * sc, -6 * sc); // pointed bow
-    ctx.quadraticCurveTo(-18 * sc, 7 * sc, 0, 7 * sc);
-    ctx.quadraticCurveTo(18 * sc, 7 * sc, 34 * sc, -6 * sc); // pointed stern
-    ctx.quadraticCurveTo(16 * sc, -1 * sc, 0, -1 * sc);
-    ctx.quadraticCurveTo(-16 * sc, -1 * sc, -34 * sc, -6 * sc);
-    ctx.closePath();
+    // বাঁশের ছই
+    const cx0 = -14,
+      cx1 = 16;
+    const cBase = (x) => sheer(x) + 0.2 * U;
+    const cTop = (x) =>
+      cBase(x) -
+      (8.6 + 2.8 * Math.sin((Math.PI * (x - cx0)) / (cx1 - cx0))) * U;
+    const canopy = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx0 * U, cBase(cx0));
+      for (let x = cx0; x <= cx1; x += 1.5) ctx.lineTo(x * U, cTop(x));
+      ctx.lineTo(cx1 * U, cTop(cx1));
+      ctx.lineTo(cx1 * U, cBase(cx1));
+      ctx.closePath();
+    };
+    const cg = ctx.createLinearGradient(0, -12 * U, 0, 0);
+    cg.addColorStop(0, "#dcb97f");
+    cg.addColorStop(1, "#a97c46");
+    ctx.fillStyle = cg;
+    canopy();
     ctx.fill();
-
-    // Gunwale trim highlight
-    ctx.strokeStyle = "#7a4e2d";
-    ctx.lineWidth = 1.3 * sc;
+    ctx.save();
+    canopy();
+    ctx.clip();
+    ctx.strokeStyle = "rgba(106,69,32,.26)"; // বাঁশের বুনন
+    ctx.lineWidth = Math.max(0.5, 0.7 * U);
     ctx.beginPath();
-    ctx.moveTo(-33 * sc, -5.5 * sc);
-    ctx.quadraticCurveTo(0, 0, 33 * sc, -5.5 * sc);
+    for (let k = -4; k <= 12; k++) {
+      ctx.moveTo((cx0 + k * 2.6) * U, -14 * U);
+      ctx.lineTo((cx0 + k * 2.6 + 12) * U, 0);
+      ctx.moveTo((cx0 + k * 2.6 + 12) * U, -14 * U);
+      ctx.lineTo((cx0 + k * 2.6) * U, 0);
+    }
     ctx.stroke();
-
-    // Resting oar (বৈঠা)
+    ctx.strokeStyle = "rgba(90,58,26,.4)"; // আড়াআড়ি বাঁশের বাতা
+    ctx.beginPath();
+    ctx.moveTo(cx0 * U, -4.2 * U);
+    ctx.lineTo(cx1 * U, -4.2 * U);
+    ctx.moveTo(cx0 * U, -7.6 * U);
+    ctx.lineTo(cx1 * U, -7.6 * U);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = "#7a5430";
+    ctx.lineWidth = 1.2 * U;
+    ctx.beginPath();
+    for (let x = cx0; x <= cx1; x += 1.5) {
+      x === cx0 ? ctx.moveTo(x * U, cTop(x)) : ctx.lineTo(x * U, cTop(x));
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#2c1b0e"; // সামনের খোলা মুখ
+    ell(ctx, cx0 * U, cBase(cx0) - 4.3 * U, 1.3 * U, 4.2 * U);
+    ctx.fill();
+    ctx.strokeStyle = "#6f4a28";
+    ctx.lineWidth = 1.3 * U;
+    ctx.beginPath();
+    ctx.moveTo(cx1 * U, cTop(cx1));
+    ctx.lineTo(cx1 * U, cBase(cx1));
+    ctx.stroke();
+    // নৌকার খোল
+    const hg = ctx.createLinearGradient(0, -9 * U, 0, 8 * U);
+    hg.addColorStop(0, "#5a3a21");
+    hg.addColorStop(1, "#2a180d");
+    ctx.fillStyle = hg;
+    hullPath();
+    ctx.fill();
+    ctx.save();
+    hullPath();
+    ctx.clip();
+    const along = (dy, col, lw) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let x = -37; x <= 37; x += 2)
+        x === -37
+          ? ctx.moveTo(x * U, sheer(x) + dy * U)
+          : ctx.lineTo(x * U, sheer(x) + dy * U);
+      ctx.stroke();
+    };
+    along(2.4, "#b8412e", 2.1 * U); // লাল পাড়
+    along(4.1, "#e8d9b0", 0.8 * U); // সাদা রেখা
+    along(6.2, "rgba(0,0,0,.28)", 0.8 * U); // তক্তার জোড়
+    ctx.fillStyle = "rgba(96,160,190,.38)"; // জলরেখার নিচটা
+    ctx.fillRect(-40 * U, 3.4 * U, 80 * U, 10 * U);
+    ctx.strokeStyle = "rgba(255,255,255,.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = -37; x <= 37; x += 2) {
+      const yy = 3.4 * U + Math.sin(x * 0.5 + t * 3) * 0.45 * U;
+      x === -37 ? ctx.moveTo(x * U, yy) : ctx.lineTo(x * U, yy);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = "#a06c3e"; // কিনারার কাঠ
+    ctx.lineWidth = 1.8 * U;
+    ctx.beginPath();
+    for (let x = -37; x <= 37; x += 2)
+      x === -37 ? ctx.moveTo(x * U, sheer(x)) : ctx.lineTo(x * U, sheer(x));
+    ctx.stroke();
+    ctx.strokeStyle = "#d7a46c";
+    ctx.lineWidth = 0.7 * U;
+    ctx.beginPath();
+    for (let x = -37; x <= 37; x += 2)
+      x === -37
+        ? ctx.moveTo(x * U, sheer(x) - 0.6 * U)
+        : ctx.lineTo(x * U, sheer(x) - 0.6 * U);
+    ctx.stroke();
+    ctx.fillStyle = "#c0872f"; // গলুই-এর পিতলের গুঁড়ি
+    ell(ctx, -37 * U, sheer(-37), 1.1 * U, 1.1 * U);
+    ctx.fill();
+    ell(ctx, 37 * U, sheer(37), 1.1 * U, 1.1 * U);
+    ctx.fill();
+    ctx.strokeStyle = "#d6c3a5"; // দড়ির কুণ্ডলী
+    ctx.lineWidth = 0.9 * U;
+    ell(ctx, -28 * U, sheer(-28) - 1.2 * U, 2.6 * U, 1.1 * U);
+    ctx.stroke();
+    ell(ctx, -28 * U, sheer(-28) - 1.8 * U, 2.1 * U, 0.9 * U);
+    ctx.stroke();
+    // বাঁশের লগি
+    ctx.strokeStyle = "#8b8a3d";
+    ctx.lineWidth = 1.3 * U;
+    ctx.beginPath();
+    ctx.moveTo(-41 * U, -15 * U);
+    ctx.lineTo(24 * U, sheer(24) - 1.3 * U);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(60,60,20,.7)";
+    ctx.lineWidth = 0.8 * U;
+    ctx.beginPath();
+    for (let q = 0; q < 7; q++) {
+      const px = lerp(-41, 24, q / 6.5) * U,
+        py = lerp(-15 * U, sheer(24) - 1.3 * U, q / 6.5);
+      ctx.moveTo(px, py - 0.9 * U);
+      ctx.lineTo(px, py + 0.9 * U);
+    }
+    ctx.stroke();
+    // হাল-বৈঠা
     ctx.strokeStyle = "#9c6b3e";
-    ctx.lineWidth = 1.5 * sc;
+    ctx.lineWidth = 1.2 * U;
     ctx.beginPath();
-    ctx.moveTo(10 * sc, -2 * sc);
-    ctx.lineTo(25 * sc, 5 * sc);
+    ctx.moveTo(35 * U, sheer(35) - 6 * U);
+    ctx.lineTo(41 * U, 5 * U);
     ctx.stroke();
+    ctx.fillStyle = "#b78450";
+    ell(ctx, 42 * U, 8 * U, 1.5 * U, 3.5 * U, 0.2);
+    ctx.fill();
+    // ঝোলানো হারিকেন (দিনেও দেখা যায়)
+    const hxL = -16.5 * U,
+      hyL = -6.5 * U;
+    ctx.strokeStyle = "#3a2a1a";
+    ctx.lineWidth = 0.8 * U;
+    ctx.beginPath();
+    ctx.moveTo(-14 * U, cTop(-14) + 0.3 * U);
+    ctx.quadraticCurveTo(-16 * U, cTop(-14) - 0.3 * U, hxL, hyL - 1.9 * U);
+    ctx.stroke();
+    ctx.fillStyle = "#2b2b2b";
+    ctx.fillRect(hxL - 1.2 * U, hyL - 1.9 * U, 2.4 * U, 0.7 * U);
+    ctx.fillStyle = "rgba(255,226,150,.85)";
+    ctx.fillRect(hxL - 0.95 * U, hyL - 1.2 * U, 1.9 * U, 2.6 * U);
+    ctx.fillStyle = "#2b2b2b";
+    ctx.fillRect(hxL - 1.2 * U, hyL + 1.4 * U, 2.4 * U, 0.6 * U);
 
     // Save world position of tiny hanging lantern at the front of the canopy for night glow
-    const lxLocal = -11 * sc,
-      lyLocal = -7 * sc;
+    const lxLocal = -16.5 * sc,
+      lyLocal = -6.4 * sc;
     this.boatLantern = {
       x: boatX + lxLocal * Math.cos(tilt) - lyLocal * Math.sin(tilt),
       y: boatY + lxLocal * Math.sin(tilt) + lyLocal * Math.cos(tilt),
@@ -1834,61 +3775,169 @@ class Garden {
     ctx.save();
     ctx.globalAlpha = vis;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     this.ducks.forEach((d) => {
       const s = d.s * sc * 5.8;
       const x = d.x * w;
       const y = ry0 + rH * d.y + Math.sin(t * d.bobSpd + d.p) * 0.9 * sc;
+      const drake = d.col.head !== d.col.body; // সবুজ-মাথা মল্লার্ড
+      const hb = Math.sin(t * 2.4 + d.p) * 0.06 * s; // মাথা সামান্য দোলে
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(Math.sin(t * 1.1 + d.p) * 0.03);
       ctx.scale(d.face, 1);
 
-      // ripple ring at the waterline
-      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      // সাঁতারের ঢেউ (V আকৃতির টান)
+      ctx.strokeStyle = "rgba(255,255,255,0.5)";
       ctx.lineWidth = 1;
-      ell(ctx, 0.1 * s, 0.4 * s, 2.2 * s, 0.32 * s);
+      ell(ctx, 0.1 * s, 0.5 * s, 2.5 * s, 0.38 * s);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.26)";
+      ctx.beginPath();
+      ctx.moveTo(1.9 * s, 0.5 * s);
+      ctx.lineTo(-3.2 * s, 0.95 * s);
+      ctx.moveTo(1.9 * s, 0.5 * s);
+      ctx.lineTo(-3.2 * s, 0.05 * s);
       ctx.stroke();
 
-      // tail
+      // শরীর
+      const bp = new Path2D();
+      bp.moveTo(-2.25 * s, -1.2 * s);
+      bp.bezierCurveTo(
+        -1.7 * s,
+        -0.2 * s,
+        -1.0 * s,
+        0.55 * s,
+        0.2 * s,
+        0.55 * s,
+      );
+      bp.bezierCurveTo(
+        1.35 * s,
+        0.55 * s,
+        2.05 * s,
+        0.1 * s,
+        1.9 * s,
+        -0.7 * s,
+      );
+      bp.bezierCurveTo(
+        1.75 * s,
+        -1.25 * s,
+        0.5 * s,
+        -1.5 * s,
+        -0.5 * s,
+        -1.3 * s,
+      );
+      bp.bezierCurveTo(
+        -1.2 * s,
+        -1.15 * s,
+        -1.75 * s,
+        -1.2 * s,
+        -2.25 * s,
+        -1.2 * s,
+      );
+      bp.closePath();
       ctx.fillStyle = d.col.body;
-      ctx.beginPath();
-      ctx.moveTo(-1.2 * s, -0.7 * s);
-      ctx.lineTo(-2.1 * s, -1.15 * s);
-      ctx.lineTo(-1.5 * s, -0.1 * s);
-      ctx.closePath();
-      ctx.fill();
-
-      // body
-      ell(ctx, 0, -0.3 * s, 1.6 * s, 0.78 * s);
-      ctx.fill();
-
-      // wing
+      ctx.fill(bp);
+      const sg = ctx.createLinearGradient(0, -1.5 * s, 0, 0.55 * s);
+      sg.addColorStop(0, "rgba(255,255,255,.12)");
+      sg.addColorStop(1, "rgba(40,50,70,.28)");
+      ctx.fillStyle = sg;
+      ctx.fill(bp);
+      if (drake) {
+        ctx.save();
+        ctx.clip(bp);
+        ctx.fillStyle = "#7a4a32"; // বুকের বাদামি রং
+        ell(ctx, 1.65 * s, -0.35 * s, 0.75 * s, 0.85 * s);
+        ctx.fill();
+        ctx.fillStyle = "#1c1c1c"; // লেজের নিচের কালো
+        ell(ctx, -2.0 * s, -0.95 * s, 0.4 * s, 0.35 * s);
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = "#1c1c1c"; // লেজের কোঁকড়া পালক
+        ctx.lineWidth = Math.max(1, 0.2 * s);
+        ctx.beginPath();
+        ctx.moveTo(-2.2 * s, -1.2 * s);
+        ctx.quadraticCurveTo(-2.7 * s, -1.5 * s, -2.45 * s, -1.85 * s);
+        ctx.stroke();
+      }
+      // ডানা, পালকের দাগ, নীল ডোরা
       ctx.fillStyle = d.col.wing;
-      ell(ctx, -0.25 * s, -0.42 * s, 0.95 * s, 0.42 * s, -0.12);
-      ctx.fill();
-
-      // neck & head
-      const hb = Math.sin(t * 2.4 + d.p) * 0.06 * s; // tiny head bob
-      ctx.fillStyle = d.col.head;
-      ell(ctx, 1.1 * s, -1.0 * s, 0.38 * s, 0.72 * s, 0.3);
-      ctx.fill();
-      ell(ctx, 1.4 * s + hb, -1.75 * s, 0.5 * s, 0.43 * s);
-      ctx.fill();
-
-      // beak
-      ctx.fillStyle = "#f2a53a";
       ctx.beginPath();
-      ctx.moveTo(1.8 * s + hb, -1.88 * s);
-      ctx.lineTo(2.45 * s + hb, -1.65 * s);
-      ctx.lineTo(1.8 * s + hb, -1.5 * s);
+      ctx.moveTo(0.95 * s, -0.95 * s);
+      ctx.bezierCurveTo(
+        0.2 * s,
+        -1.25 * s,
+        -1.2 * s,
+        -1.1 * s,
+        -2.0 * s,
+        -1.15 * s,
+      );
+      ctx.bezierCurveTo(
+        -1.5 * s,
+        -0.55 * s,
+        -0.2 * s,
+        -0.35 * s,
+        0.9 * s,
+        -0.55 * s,
+      );
       ctx.closePath();
       ctx.fill();
-
-      // eye
-      ctx.fillStyle = "#1e293b";
-      ell(ctx, 1.6 * s + hb, -1.85 * s, 0.1 * s, 0.1 * s);
+      ctx.strokeStyle = "rgba(0,0,0,.2)";
+      ctx.lineWidth = Math.max(0.6, 0.07 * s);
+      ctx.beginPath();
+      for (let q = 0; q < 4; q++) {
+        ctx.moveTo((0.7 - q * 0.2) * s, (-0.62 - q * 0.04) * s);
+        ctx.lineTo((-1.9 + q * 0.12) * s, (-1.1 + q * 0.09) * s);
+      }
+      ctx.stroke();
+      ctx.fillStyle = drake ? "#3a6fb0" : "rgba(80,100,130,.55)";
+      ell(ctx, -0.55 * s, -0.72 * s, 0.45 * s, 0.13 * s, -0.08);
       ctx.fill();
 
+      // গলা ও মাথা
+      ctx.strokeStyle = d.col.head;
+      ctx.lineWidth = 0.66 * s;
+      ctx.beginPath();
+      ctx.moveTo(1.2 * s, -0.85 * s);
+      ctx.quadraticCurveTo(1.7 * s, -1.3 * s, 1.62 * s + hb, -1.95 * s);
+      ctx.stroke();
+      if (drake) {
+        ctx.strokeStyle = "#f6f3ea"; // গলার সাদা বলয়
+        ctx.lineWidth = 0.17 * s;
+        ctx.beginPath();
+        ctx.moveTo(1.3 * s, -1.2 * s);
+        ctx.lineTo(1.85 * s, -1.08 * s);
+        ctx.stroke();
+      }
+      ctx.fillStyle = d.col.head;
+      ell(ctx, 1.72 * s + hb, -2.05 * s, 0.5 * s, 0.42 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.16)";
+      ell(ctx, 1.68 * s + hb, -2.17 * s, 0.26 * s, 0.12 * s);
+      ctx.fill();
+      // চ্যাপ্টা ঠোঁট
+      ctx.fillStyle = drake ? "#d9c43c" : "#f2a53a";
+      ctx.beginPath();
+      ctx.moveTo(2.08 * s + hb, -2.22 * s);
+      ctx.quadraticCurveTo(2.7 * s + hb, -2.3 * s, 3.02 * s + hb, -2.02 * s);
+      ctx.quadraticCurveTo(2.8 * s + hb, -1.8 * s, 2.1 * s + hb, -1.82 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(60,40,10,.55)";
+      ell(ctx, 2.97 * s + hb, -2.03 * s, 0.1 * s, 0.07 * s);
+      ctx.fill();
+      ell(ctx, 2.35 * s + hb, -2.15 * s, 0.05 * s, 0.04 * s);
+      ctx.fill();
+      ctx.fillStyle = "#1e293b"; // চোখ
+      ell(ctx, 1.82 * s + hb, -2.12 * s, 0.1 * s, 0.1 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      ell(ctx, 1.85 * s + hb, -2.16 * s, 0.035 * s, 0.035 * s);
+      ctx.fill();
+      // জলের নিচে ডুবে থাকা অংশ
+      ctx.fillStyle = "rgba(140,200,228,.5)";
+      ell(ctx, 0, 0.5 * s, 2.0 * s, 0.4 * s);
+      ctx.fill();
       ctx.restore();
     });
     ctx.restore();
@@ -1903,124 +3952,246 @@ class Garden {
         s = c.s * sc * 0.95;
       const moving =
         c.state === "walk" || c.state === "enter" || c.state === "leave";
-      const swing = moving ? Math.sin(c.walkP) * 0.42 : 0;
-      const bob = moving ? Math.abs(Math.sin(c.walkP)) * 1.2 * s : 0;
-      const tail = Math.sin(t * 5 + c.id) * 0.2;
+      const hd = clamp(c.headDown); // 0 = head up, 1 = grazing
+      const bob = moving ? Math.abs(Math.sin(c.walkP)) * 0.8 * s : 0;
+      const tail = Math.sin(t * 5 + c.id) * 0.22;
+      const GY = 13; // ground level in the raised body frame
+      // 0 = standing/grazing (legs dead straight), 1 = walking (knees and hocks bend)
+      const dtk = clamp(t - (c.kt ?? t), 0, 0.1);
+      c.kt = t;
+      c.kb =
+        (c.kb ?? 0) +
+        ((moving ? 1 : 0) - (c.kb ?? 0)) * (1 - Math.exp(-dtk * 10));
 
       ctx.save();
       ctx.translate(cx, cy - bob);
       ctx.scale(c.dir, 1);
       ctx.lineCap = "round";
+      ctx.lineJoin = "round";
 
       // ground shadow
       ctx.fillStyle = "rgba(0,0,0,0.16)";
-      ell(ctx, 0, 12 * s + bob, 15 * s, 3.4 * s);
+      ell(ctx, 0, 12 * s + bob, 15 * s, 3.2 * s);
       ctx.fill();
+      ctx.translate(0, -1 * s);
 
-      const leg = (lx, ang, far) => {
-        ctx.save();
-        ctx.translate(lx * s, 3 * s);
-        ctx.rotate(ang);
-        ctx.lineWidth = 2.2 * s;
-        ctx.strokeStyle = c.coat;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, 8.5 * s);
-        ctx.stroke();
-        if (far) {
-          ctx.strokeStyle = "rgba(0,0,0,0.25)";
-          ctx.stroke();
+      // ---- legs: knee / hock joints, same four-beat walk as the cows ----
+      const legIK = (hx, hy, fx, fy, U, Lw, bend) => {
+        const dx = fx - hx,
+          dy = fy - hy,
+          d = Math.hypot(dx, dy) || 0.001,
+          dd = Math.min(d, U + Lw - 0.05),
+          ux = dx / d,
+          uy = dy / d,
+          a = (U * U - Lw * Lw + dd * dd) / (2 * dd),
+          hh = Math.sqrt(Math.max(0, U * U - a * a));
+        let px = -uy,
+          py = ux;
+        if (px * bend < 0) {
+          px = -px;
+          py = -py;
         }
-        ctx.fillStyle = "#2d241e";
-        ctx.fillRect(-1.2 * s, 7.4 * s, 2.4 * s, 1.6 * s); // hoof
-        ctx.restore();
+        return {
+          kx: hx + ux * a + px * hh * c.kb,
+          ky: hy + uy * a + py * hh * c.kb,
+          fx: hx + ux * dd,
+          fy: hy + uy * dd,
+        };
       };
-      leg(-8, -swing, true);
-      leg(8, swing, true);
+      const leg = (hx, hy, ph, hind, far) => {
+        const sw = moving ? Math.sin(c.walkP + ph) : 0,
+          lift = moving ? Math.max(0, Math.cos(c.walkP + ph)) : 0;
+        const J = legIK(
+          hx,
+          hy,
+          hx + sw * 3.2 + (hind ? -0.5 : 0),
+          GY - lift * 3.2,
+          hind ? 6.9 : 5.7,
+          hind ? 6.2 : 5.4,
+          hind ? -1 : 1,
+        );
+        const up = (hind ? 2.7 : 2.3) * s,
+          lo = 1.45 * s;
+        const draw = (col) => {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = up;
+          ctx.beginPath();
+          ctx.moveTo(hx * s, hy * s);
+          ctx.lineTo(J.kx * s, J.ky * s);
+          ctx.stroke();
+          ctx.lineWidth = lo;
+          ctx.beginPath();
+          ctx.moveTo(J.kx * s, J.ky * s);
+          ctx.lineTo(J.fx * s, (J.fy - 0.6) * s);
+          ctx.stroke();
+        };
+        draw(c.coat);
+        if (far) draw("rgba(0,0,0,0.26)");
+        ctx.fillStyle = "#2d241e";
+        ell(ctx, (J.fx + 0.35) * s, (J.fy - 0.4) * s, 1.25 * s, 0.9 * s);
+        ctx.fill();
+      };
+      leg(-7, 1.5, Math.PI, true, true); // far hind
+      leg(6, 2, Math.PI * 1.5, false, true); // far front
 
-      // short upturned tail
+      // short upright tail
       ctx.save();
-      ctx.translate(-11 * s, -3 * s);
-      ctx.rotate(-0.6 + tail);
-      ctx.strokeStyle = c.coat;
-      ctx.lineWidth = 2.4 * s;
+      ctx.translate(-12 * s, -3.6 * s);
+      ctx.rotate(-0.35 + tail);
+      ctx.fillStyle = c.coat;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -5 * s);
-      ctx.stroke();
+      ctx.moveTo(0.4 * s, 1 * s);
+      ctx.quadraticCurveTo(-1.6 * s, -3 * s, -0.6 * s, -6 * s);
+      ctx.quadraticCurveTo(1.8 * s, -3 * s, 1.6 * s, 0.6 * s);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
 
-      // body + patch
+      // ---- body: compact barrel, straight back, round belly ----
+      const body = () => {
+        ctx.beginPath();
+        ctx.moveTo(-12.5 * s, -3.5 * s);
+        ctx.bezierCurveTo(
+          -12.5 * s,
+          -6.6 * s,
+          -6 * s,
+          -7.2 * s,
+          -1 * s,
+          -6.3 * s,
+        );
+        ctx.bezierCurveTo(3 * s, -5.8 * s, 6 * s, -7.2 * s, 9 * s, -6.7 * s);
+        ctx.bezierCurveTo(
+          12.6 * s,
+          -6.2 * s,
+          13.2 * s,
+          -1 * s,
+          11.6 * s,
+          2.6 * s,
+        );
+        ctx.bezierCurveTo(10 * s, 5.8 * s, 4 * s, 6.6 * s, -2 * s, 6.1 * s);
+        ctx.bezierCurveTo(
+          -8 * s,
+          5.8 * s,
+          -12.5 * s,
+          3.6 * s,
+          -12.5 * s,
+          -3.5 * s,
+        );
+        ctx.closePath();
+      };
       ctx.fillStyle = c.coat;
-      ell(ctx, 0, 0, 12 * s, 6 * s);
+      body();
       ctx.fill();
-      ctx.fillStyle = c.mark;
-      ell(ctx, -3 * s, -1.5 * s, 4.5 * s, 2.8 * s, 0.2);
-      ctx.fill();
-
-      leg(-9, swing, false);
-      leg(8.5, -swing, false);
-
-      // neck & head (lowers when grazing)
-      const rot =
-        c.headDown * 1.3 +
-        (c.state === "graze" ? Math.sin(t * 7 + c.id) * 0.04 : 0);
       ctx.save();
-      ctx.translate(9 * s, -2 * s);
-      ctx.rotate(rot);
-      // neck
-      ctx.strokeStyle = c.coat;
-      ctx.lineWidth = 4.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(0, 1 * s);
-      ctx.lineTo(7 * s, -8 * s);
-      ctx.stroke();
-      // horn (swept back)
-      ctx.strokeStyle = "#d8cdb2";
-      ctx.lineWidth = 1.3 * s;
-      ctx.beginPath();
-      ctx.moveTo(7.3 * s, -11.3 * s);
-      ctx.quadraticCurveTo(6 * s, -15.5 * s, 1.8 * s, -15.8 * s);
-      ctx.stroke();
-      // head
+      body();
+      ctx.clip();
+      ctx.fillStyle = c.mark; // coat patches
+      ell(ctx, -3.5 * s, -2.2 * s, 5 * s, 3.2 * s, 0.2);
+      ctx.fill();
+      ell(ctx, 5.5 * s, 0.4 * s, 2.8 * s, 2.2 * s, -0.2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.13)"; // belly shade
+      ell(ctx, 0, 6 * s, 14 * s, 3.4 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.12)"; // back light
+      ell(ctx, -1 * s, -6.2 * s, 11 * s, 1.8 * s);
+      ctx.fill();
+      ctx.restore();
+
+      leg(-9.5, 1.5, 0, true, false); // near hind
+      leg(8, 2, Math.PI * 0.5, false, false); // near front
+
+      // ---- neck + head (head up when standing, down when grazing) ----
+      const chew = c.state === "graze" ? Math.sin(t * 7 + c.id) * 0.04 * hd : 0;
+      const neckRot = lerp(-0.55, 1.3, hd);
+      const headRel = lerp(0.95, 0.42, hd) + chew;
+      const NL = 9;
+      ctx.save();
+      ctx.translate(9 * s, -3 * s);
+      ctx.rotate(neckRot);
       ctx.fillStyle = c.coat;
-      ell(ctx, 8.5 * s, -9.5 * s, 4.2 * s, 2.7 * s, 0.45);
+      ctx.beginPath();
+      ctx.moveTo(-3.5 * s, -3.6 * s);
+      ctx.quadraticCurveTo(3 * s, -3.4 * s, NL * s, -1.8 * s);
+      ctx.lineTo(NL * s, 1.8 * s);
+      ctx.quadraticCurveTo(4 * s, 3.6 * s, -3.5 * s, 4.6 * s);
+      ctx.closePath();
       ctx.fill();
-      // ear
-      ctx.fillStyle = c.mark;
-      ell(ctx, 5.4 * s, -10.6 * s, 2.6 * s, 1 * s, -0.45);
+
+      ctx.translate(NL * s, -0.1 * s);
+      ctx.rotate(headRel);
+      // horn swept back
+      ctx.strokeStyle = "#cfc3a6";
+      ctx.lineWidth = 1.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(1.4 * s, -2.4 * s);
+      ctx.quadraticCurveTo(-0.6 * s, -6.2 * s, -4.2 * s, -6.6 * s);
+      ctx.stroke();
+      ctx.strokeStyle = "#a99c80";
+      ctx.lineWidth = 0.5 * s;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo((0.8 - i * 1.3) * s, (-3.9 - i * 0.7) * s);
+        ctx.lineTo((0.2 - i * 1.3) * s, (-3.4 - i * 0.8) * s);
+        ctx.stroke();
+      }
+      // head: wedge with a slightly dished face
+      ctx.fillStyle = c.coat;
+      ctx.beginPath();
+      ctx.moveTo(-1.6 * s, -2.1 * s);
+      ctx.quadraticCurveTo(3 * s, -3.3 * s, 6.3 * s, -1.6 * s);
+      ctx.lineTo(8.2 * s, 0.1 * s);
+      ctx.quadraticCurveTo(8.7 * s, 1.8 * s, 6.6 * s, 2 * s);
+      ctx.quadraticCurveTo(3 * s, 3 * s, -1.6 * s, 2.7 * s);
+      ctx.closePath();
       ctx.fill();
-      // muzzle
-      ctx.fillStyle = "#dcc7b2";
-      ell(ctx, 12 * s, -8.3 * s, 1.9 * s, 1.6 * s, 0.45);
+      ctx.fillStyle = "#dcc7b2"; // muzzle
+      ell(ctx, 7.3 * s, 0.5 * s, 1.5 * s, 1.35 * s, 0.35);
+      ctx.fill();
+      ctx.fillStyle = "#4a3428";
+      ell(ctx, 8.1 * s, -0.2 * s, 0.45 * s, 0.32 * s, 0.4);
       ctx.fill();
       // beard
       ctx.fillStyle = c.mark;
       ctx.beginPath();
-      ctx.moveTo(9.6 * s, -7.4 * s);
-      ctx.lineTo(8.8 * s, -4.4 * s);
-      ctx.lineTo(11 * s, -6.6 * s);
+      ctx.moveTo(6.2 * s, 2 * s);
+      ctx.quadraticCurveTo(6.5 * s, 4.4 * s, 5.4 * s, 5.2 * s);
+      ctx.quadraticCurveTo(5.1 * s, 3.6 * s, 4.4 * s, 2.5 * s);
       ctx.closePath();
       ctx.fill();
-      // eye
-      ctx.fillStyle = "#1e1b18";
-      ell(ctx, 8.6 * s, -10.3 * s, 0.7 * s, 0.7 * s);
+      // eye with a goat's sideways pupil
+      ctx.fillStyle = "#c9a227";
+      ell(ctx, 3.3 * s, -1.1 * s, 0.85 * s, 0.7 * s);
       ctx.fill();
+      ctx.fillStyle = "#1e1b18";
+      ell(ctx, 3.3 * s, -1.1 * s, 0.6 * s, 0.22 * s);
+      ctx.fill();
+      // ear sticking out sideways
+      ctx.save();
+      ctx.translate(0.2 * s, -1.2 * s);
+      ctx.rotate(0.4 + (Math.sin(t * 2 + c.id * 2) > 0.95 ? 0.25 : 0));
+      ctx.fillStyle = c.mark;
+      ell(ctx, -2.2 * s, 0, 2.9 * s, 1.05 * s);
+      ctx.fill();
+      ctx.restore();
+      const ta = neckRot + headRel,
+        mx = 9 + NL * Math.cos(neckRot) + 8 * Math.cos(ta),
+        my = -3 + NL * Math.sin(neckRot) - 0.1 + 8 * Math.sin(ta);
       ctx.restore();
 
       // grass tuft at the mouth while grazing
-      if (c.headDown > 0.75) {
-        const gx = 20 * s,
-          gy = 11.5 * s;
+      if (hd > 0.75) {
+        const gx = mx,
+          gy = Math.min(my + 0.5, GY + 0.4);
         ctx.strokeStyle = hsl(118 - this.wilt * 40, 50, 32);
         ctx.lineWidth = 1.2 * s;
         ctx.beginPath();
-        ctx.moveTo(gx - 2 * s, gy);
-        ctx.lineTo(gx - 3.5 * s, gy - 4 * s);
-        ctx.moveTo(gx, gy);
-        ctx.lineTo(gx + 1 * s, gy - 4.5 * s);
-        ctx.moveTo(gx + 2 * s, gy);
-        ctx.lineTo(gx + 3.5 * s, gy - 3.5 * s);
+        ctx.moveTo((gx - 2) * s, gy * s);
+        ctx.lineTo((gx - 3.5) * s, (gy - 3.8) * s);
+        ctx.moveTo(gx * s, gy * s);
+        ctx.lineTo((gx + 1) * s, (gy - 4.4) * s);
+        ctx.moveTo((gx + 2) * s, gy * s);
+        ctx.lineTo((gx + 3.5) * s, (gy - 3.4) * s);
         ctx.stroke();
       }
       ctx.restore();
@@ -2046,75 +4217,192 @@ class Garden {
       ctx.translate(cx, cy - bob);
       ctx.scale(c.dir, 1);
       ctx.lineCap = "round";
+      ctx.lineJoin = "round";
 
       // ground shadow
       ctx.fillStyle = "rgba(0,0,0,0.16)";
       ell(ctx, 0, 6.3 * s + bob, 6.5 * s, 1.5 * s);
       ctx.fill();
 
-      // legs
-      const leg = (lx, ang) => {
+      // পা: আঙুলসহ
+      const leg = (lx, ang, far) => {
         ctx.save();
-        ctx.translate(lx * s, 2.4 * s);
+        ctx.translate(lx * s, 3.2 * s);
         ctx.rotate(ang);
-        ctx.strokeStyle = "#e0a030";
-        ctx.lineWidth = Math.max(1, 1 * s);
+        ctx.strokeStyle = far ? "#b9822a" : "#e3a73a";
+        ctx.lineWidth = Math.max(1, 0.95 * s);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(0, 3.7 * s);
-        ctx.lineTo(1.5 * s, 3.7 * s);
+        ctx.lineTo(0, 2.9 * s);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(0.8, 0.6 * s);
+        ctx.beginPath();
+        ctx.moveTo(0, 2.9 * s);
+        ctx.lineTo(1.9 * s, 3.05 * s);
+        ctx.moveTo(0, 2.9 * s);
+        ctx.lineTo(1.0 * s, 3.4 * s);
+        ctx.moveTo(0, 2.9 * s);
+        ctx.lineTo(-0.8 * s, 3.15 * s);
         ctx.stroke();
         ctx.restore();
       };
-      leg(-1.2, -step);
-      leg(1.8, step);
+      leg(-1.2, -step, true);
+      leg(1.8, step, false);
 
-      // tail feathers
-      ctx.fillStyle = c.tail;
-      ell(ctx, -6 * s, -2.6 * s, 3.3 * s, 2 * s, -0.8);
-      ctx.fill();
-      ell(ctx, -6.4 * s, -1.2 * s, 3 * s, 1.6 * s, -0.4);
-      ctx.fill();
+      // লেজের পালক (পাখার মতো ছড়ানো)
+      [
+        [-2.55, 4.6, c.tail],
+        [-2.2, 5.0, c.wing],
+        [-1.9, 4.5, c.tail],
+        [-2.9, 3.8, c.wing],
+      ].forEach(([a, len, col]) => {
+        ctx.fillStyle = col;
+        ell(
+          ctx,
+          -5.4 * s + Math.cos(a) * len * 0.5 * s,
+          -2.4 * s + Math.sin(a) * len * 0.5 * s,
+          len * 0.5 * s,
+          0.95 * s,
+          a,
+        );
+        ctx.fill();
+      });
 
-      // body + wing
+      // শরীর: ফোলা বুক, ঢালু পিঠ
       ctx.fillStyle = c.body;
-      ell(ctx, 0, 0, 6.2 * s, 4.4 * s);
-      ctx.fill();
-      ctx.fillStyle = c.wing;
-      ell(ctx, -0.8 * s, 0.5 * s, 3.7 * s, 2.4 * s, 0.15);
-      ctx.fill();
-
-      // neck & head (dips when pecking)
-      ctx.save();
-      ctx.translate(4 * s, -0.8 * s);
-      ctx.rotate(rot);
-      ctx.fillStyle = c.body;
-      ell(ctx, 1.2 * s, -2.6 * s, 1.8 * s, 3.2 * s, -0.2);
-      ctx.fill();
-      ell(ctx, 2.5 * s, -5.5 * s, 2 * s, 1.8 * s);
-      ctx.fill();
-      // comb
-      ctx.fillStyle = c.comb;
-      ell(ctx, 1.4 * s, -7 * s, 0.8 * s, 0.8 * s);
-      ctx.fill();
-      ell(ctx, 2.2 * s, -7.3 * s, 0.95 * s, 0.95 * s);
-      ctx.fill();
-      ell(ctx, 3.1 * s, -7.1 * s, 0.85 * s, 0.85 * s);
-      ctx.fill();
-      // wattle
-      ell(ctx, 4 * s, -3.9 * s, 0.7 * s, 1.1 * s);
-      ctx.fill();
-      // beak
-      ctx.fillStyle = "#f0a935";
       ctx.beginPath();
-      ctx.moveTo(4.1 * s, -5.6 * s);
-      ctx.lineTo(6 * s, -4.9 * s);
-      ctx.lineTo(4.1 * s, -4.3 * s);
+      ctx.moveTo(-5.8 * s, -3.3 * s);
+      ctx.bezierCurveTo(
+        -3.5 * s,
+        -4.8 * s,
+        1.5 * s,
+        -4.8 * s,
+        4.6 * s,
+        -2.6 * s,
+      );
+      ctx.bezierCurveTo(6.6 * s, -1.0 * s, 6.4 * s, 2.0 * s, 3.8 * s, 3.7 * s);
+      ctx.bezierCurveTo(1.8 * s, 5.0 * s, -2.8 * s, 4.8 * s, -5.2 * s, 1.6 * s);
+      ctx.bezierCurveTo(
+        -6.4 * s,
+        0.2 * s,
+        -6.5 * s,
+        -1.6 * s,
+        -5.8 * s,
+        -3.3 * s,
+      );
       ctx.closePath();
       ctx.fill();
-      // eye
+      ctx.fillStyle = "rgba(0,0,0,.12)"; // পেটের ছায়া
+      ell(ctx, 0.5 * s, 3.3 * s, 4 * s, 1.1 * s);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.14)"; // বুকের পালকের আঁচড়
+      ctx.lineWidth = Math.max(0.5, 0.35 * s);
+      ctx.beginPath();
+      [
+        [3.6, -0.4],
+        [4.2, 1.2],
+        [3.0, 2.2],
+        [2.2, 0.8],
+      ].forEach(([px, py]) => {
+        ctx.moveTo((px - 0.6) * s, py * s);
+        ctx.quadraticCurveTo(px * s, (py + 0.7) * s, (px + 0.6) * s, py * s);
+      });
+      ctx.stroke();
+      // ভাঁজ করা ডানা
+      ctx.fillStyle = c.wing;
+      ctx.beginPath();
+      ctx.moveTo(-4.3 * s, -1.6 * s);
+      ctx.bezierCurveTo(
+        -2.6 * s,
+        -3.6 * s,
+        1.6 * s,
+        -3.2 * s,
+        2.5 * s,
+        -0.9 * s,
+      );
+      ctx.bezierCurveTo(2.0 * s, 1.3 * s, -1.8 * s, 2.6 * s, -4.9 * s, 1.5 * s);
+      ctx.bezierCurveTo(
+        -5.1 * s,
+        0.5 * s,
+        -4.9 * s,
+        -0.7 * s,
+        -4.3 * s,
+        -1.6 * s,
+      );
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.2)";
+      ctx.lineWidth = Math.max(0.5, 0.45 * s);
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        ctx.moveTo(-4.5 * s, (-0.6 + k * 0.85) * s);
+        ctx.quadraticCurveTo(
+          -1.2 * s,
+          (-1.6 + k * 1.0) * s,
+          (1.9 - k * 0.8) * s,
+          (-0.3 + k * 0.7) * s,
+        );
+      }
+      ctx.stroke();
+      ctx.fillStyle = c.body; // উরুর পালকের ফোলা অংশ
+      ell(ctx, -0.6 * s, 3.0 * s, 2.0 * s, 1.5 * s);
+      ctx.fill();
+
+      // গলা ও মাথা (ঠোকরানোর সময় নামে)
+      ctx.save();
+      ctx.translate(4.0 * s, -1.4 * s);
+      ctx.rotate(rot);
+      ctx.strokeStyle = c.body; // গলা
+      ctx.lineWidth = 2.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(0.4 * s, 0.6 * s);
+      ctx.quadraticCurveTo(1.6 * s, -1.6 * s, 2.2 * s, -3.9 * s);
+      ctx.stroke();
+      ctx.strokeStyle = c.wing; // গলার ঝালর-পালক
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 3.2 * s;
+      ctx.beginPath();
+      ctx.moveTo(0.5 * s, 0.4 * s);
+      ctx.lineTo(1.5 * s, -1.3 * s);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = c.body; // মাথা
+      ell(ctx, 2.7 * s, -4.7 * s, 1.75 * s, 1.55 * s);
+      ctx.fill();
+      ctx.fillStyle = c.comb; // ঝুঁটি (কাটা কাটা)
+      [
+        [1.9, -6.0, 0.75],
+        [2.6, -6.4, 0.9],
+        [3.4, -6.2, 0.8],
+        [4.0, -5.7, 0.6],
+      ].forEach(([px, py, r]) => {
+        ell(ctx, px * s, py * s, r * s, r * s);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 0.55; // লাল মুখ
+      ell(ctx, 3.2 * s, -4.6 * s, 1.0 * s, 1.1 * s);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ell(ctx, 3.85 * s, -3.5 * s, 0.65 * s, 1.1 * s); // গলকম্বল
+      ctx.fill();
+      ctx.fillStyle = "#f2e6d4"; // কানের লতি
+      ell(ctx, 2.5 * s, -4.4 * s, 0.5 * s, 0.4 * s);
+      ctx.fill();
+      ctx.fillStyle = "#e8a82f"; // বাঁকানো ঠোঁট
+      ctx.beginPath();
+      ctx.moveTo(4.2 * s, -5.0 * s);
+      ctx.quadraticCurveTo(5.4 * s, -4.9 * s, 5.9 * s, -4.4 * s);
+      ctx.quadraticCurveTo(5.0 * s, -4.4 * s, 4.2 * s, -4.2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d98a1f"; // চোখ
+      ell(ctx, 3.35 * s, -5.0 * s, 0.55 * s, 0.55 * s);
+      ctx.fill();
       ctx.fillStyle = "#1e1b18";
-      ell(ctx, 3.3 * s, -5.9 * s, 0.45 * s, 0.45 * s);
+      ell(ctx, 3.4 * s, -5.0 * s, 0.32 * s, 0.32 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.8)";
+      ell(ctx, 3.5 * s, -5.12 * s, 0.1 * s, 0.1 * s);
       ctx.fill();
       ctx.restore();
 
@@ -2133,139 +4421,278 @@ class Garden {
       const s = c.s * sc * 0.95;
       const moving =
         c.state === "walk" || c.state === "enter" || c.state === "leave";
-      const walkSwing = moving ? Math.sin(c.walkP) * 0.38 : 0;
-      const bodyBob = moving ? Math.abs(Math.sin(c.walkP)) * 1.4 * s : 0;
-      const tailWag = Math.sin(t * 2.8 + c.id * 2.1) * 0.28;
+      const hd = clamp(c.headDown); // 0 = head up, 1 = grazing
+      const bodyBob = moving ? Math.abs(Math.sin(c.walkP)) * 0.9 * s : 0;
+      const tailWag = Math.sin(t * 2.8 + c.id * 2.1) * 0.3;
+      const GY = 18; // ground level in the raised body frame (the body sits 4 units above the shadow)
 
       ctx.save();
       ctx.translate(cx, cy - bodyBob);
       ctx.scale(c.dir, 1);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
 
       // Soft ground shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
-      ell(ctx, 0, 14 * s + bodyBob, 19 * s, 4 * s);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.17)";
+      ell(ctx, 1 * s, 14 * s + bodyBob, 21 * s, 3.8 * s);
       ctx.fill();
+      ctx.translate(0, -4 * s); // legs get their full length below the belly
 
-      // Back legs (far side)
-      ctx.strokeStyle = c.coat;
-      ctx.lineWidth = 2.8 * s;
-      ctx.lineCap = "round";
-      const legDraw = (lx, ang, darker) => {
-        ctx.save();
-        ctx.translate(lx, 4 * s);
-        ctx.rotate(ang);
-        ctx.strokeStyle = darker ? "rgba(0,0,0,0.22)" : c.coat;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, 10 * s);
-        ctx.stroke();
-        if (!darker) {
-          ctx.fillStyle = "#2d241e";
-          ctx.fillRect(-1.4 * s, 8.8 * s, 2.8 * s, 1.8 * s); // hoof
+      // ---- legs: two joints each (knee / hock), a real four-beat walk ----
+      const legIK = (hx, hy, fx, fy, U, Lw, bend) => {
+        const dx = fx - hx,
+          dy = fy - hy,
+          d = Math.hypot(dx, dy) || 0.001,
+          dd = Math.min(d, U + Lw - 0.05),
+          ux = dx / d,
+          uy = dy / d,
+          a = (U * U - Lw * Lw + dd * dd) / (2 * dd),
+          hh = Math.sqrt(Math.max(0, U * U - a * a));
+        let px = -uy,
+          py = ux;
+        if (px * bend < 0) {
+          px = -px;
+          py = -py;
         }
-        ctx.restore();
+        return {
+          kx: hx + ux * a + px * hh,
+          ky: hy + uy * a + py * hh,
+          fx: hx + ux * dd,
+          fy: hy + uy * dd,
+        };
       };
-      // Far legs
-      legDraw(-10 * s, -walkSwing, false);
-      legDraw(10 * s, walkSwing, false);
-      legDraw(-10 * s, -walkSwing, true);
-      legDraw(10 * s, walkSwing, true);
+      const legShade = c.isSpotted ? "#4a4038" : c.coat;
+      const leg = (hx, hy, ph, hind, far) => {
+        const sw = moving ? Math.sin(c.walkP + ph) : 0,
+          lift = moving ? Math.max(0, Math.cos(c.walkP + ph)) : 0;
+        const stag =
+          !moving && c.state === "graze" && !hind ? (far ? -1.4 : 1.2) : 0;
+        const J = legIK(
+          hx,
+          hy,
+          hx + sw * 4.2 + stag + (hind ? -0.8 : 0),
+          GY - lift * 4.2,
+          hind ? 8.2 : 7.7,
+          hind ? 7.4 : 7.4,
+          hind ? -1 : 1,
+        );
+        ctx.strokeStyle = c.coat;
+        ctx.lineWidth = (hind ? 3.5 : 2.9) * s;
+        ctx.beginPath();
+        ctx.moveTo(hx * s, hy * s);
+        ctx.lineTo(J.kx * s, J.ky * s);
+        ctx.stroke();
+        ctx.lineWidth = 1.8 * s;
+        ctx.beginPath();
+        ctx.lineTo(J.kx * s, J.ky * s);
+        ctx.lineTo(J.fx * s, (J.fy - 0.8) * s);
+        ctx.stroke();
+        if (far) {
+          ctx.strokeStyle = "rgba(0,0,0,0.26)";
+          ctx.lineWidth = (hind ? 3.5 : 2.9) * s;
+          ctx.beginPath();
+          ctx.moveTo(hx * s, hy * s);
+          ctx.lineTo(J.kx * s, J.ky * s);
+          ctx.stroke();
+          ctx.lineWidth = 1.8 * s;
+          ctx.beginPath();
+          ctx.moveTo(J.kx * s, J.ky * s);
+          ctx.lineTo(J.fx * s, (J.fy - 0.8) * s);
+          ctx.stroke();
+        }
+        // hoof
+        ctx.fillStyle = "#2b221c";
+        ell(ctx, (J.fx + 0.5) * s, (J.fy - 0.5) * s, 1.7 * s, 1.15 * s);
+        ctx.fill();
+      };
+      // far side first (darker), near side after the body
+      leg(-9, 2.5, Math.PI, true, true); // far hind
+      leg(8, 3, Math.PI * 1.5, false, true); // far front
 
-      // Swishing tail
+      // ---- tail ----
       ctx.save();
-      ctx.translate(-15 * s, -3 * s);
-      ctx.rotate(tailWag);
+      ctx.translate(-15.2 * s, -6.2 * s);
+      ctx.rotate(tailWag * 0.7);
       ctx.strokeStyle = c.coat;
-      ctx.lineWidth = 1.6 * s;
+      ctx.lineWidth = 1.7 * s;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(-3 * s, 6 * s, -1.5 * s, 11 * s);
+      ctx.quadraticCurveTo(-3.6 * s, 4 * s, -2.4 * s, 13 * s);
       ctx.stroke();
-      ctx.fillStyle = "#3b2f26";
-      ell(ctx, -1.5 * s, 11.5 * s, 1.5 * s, 2.5 * s);
+      ctx.fillStyle = "#33291f";
+      ell(ctx, -2.4 * s, 14.2 * s, 1.5 * s, 2.9 * s, 0.05);
       ctx.fill();
       ctx.restore();
 
-      // Main torso
+      // ---- body: barrel with the desi shoulder hump (কুঁজ), hip bones and a sagging belly ----
+      const body = () => {
+        ctx.beginPath();
+        ctx.moveTo(-16 * s, -4.5 * s);
+        ctx.bezierCurveTo(-16 * s, -9 * s, -9 * s, -9.6 * s, -2 * s, -8.6 * s);
+        ctx.bezierCurveTo(2 * s, -8.2 * s, 5 * s, -10.8 * s, 9 * s, -11.2 * s);
+        ctx.bezierCurveTo(
+          12.5 * s,
+          -11.6 * s,
+          15.5 * s,
+          -7 * s,
+          15.8 * s,
+          -3 * s,
+        );
+        ctx.bezierCurveTo(16.2 * s, 1 * s, 14.5 * s, 6 * s, 10 * s, 8 * s);
+        ctx.bezierCurveTo(4 * s, 9.8 * s, -6 * s, 9.2 * s, -11 * s, 7 * s);
+        ctx.bezierCurveTo(-15 * s, 5 * s, -17 * s, 0 * s, -16 * s, -4.5 * s);
+        ctx.closePath();
+      };
       ctx.fillStyle = c.coat;
-      ell(ctx, 0, 0, 16.5 * s, 8.5 * s);
+      body();
       ctx.fill();
-
-      // Desi shoulder hump (কুঁজ)
-      ell(ctx, 9 * s, -6.5 * s, 5.5 * s, 3.8 * s, -0.2);
+      ctx.save();
+      body();
+      ctx.clip();
+      // soft shading: darker belly, lighter back
+      ctx.fillStyle = "rgba(0,0,0,0.13)";
+      ell(ctx, 0, 8 * s, 19 * s, 5 * s);
       ctx.fill();
-
-      // Natural patches if spotted cow
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ell(ctx, -2 * s, -9 * s, 15 * s, 3.2 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.12)"; // hip bone
+      ell(ctx, -11.5 * s, -6.2 * s, 2.4 * s, 1.6 * s, 0.2);
+      ctx.fill();
+      // patches of a spotted cow stay inside the body
       if (c.isSpotted) {
         ctx.fillStyle = c.spot;
-        ell(ctx, -4 * s, -1.5 * s, 5.5 * s, 4 * s, 0.3);
+        ell(ctx, -5 * s, -3 * s, 6 * s, 4.4 * s, 0.35);
         ctx.fill();
-        ell(ctx, 5 * s, 1.5 * s, 4 * s, 3 * s, -0.2);
+        ell(ctx, 6 * s, 1.8 * s, 4.2 * s, 3.2 * s, -0.25);
+        ctx.fill();
+        ell(ctx, -12.5 * s, 1.5 * s, 3 * s, 3.8 * s, 0.1);
+        ctx.fill();
+        ell(ctx, 10 * s, -8 * s, 3.2 * s, 2.4 * s, 0.2);
         ctx.fill();
       }
+      ctx.restore();
 
-      // Near legs
-      legDraw(-12 * s, walkSwing, false);
-      legDraw(11 * s, -walkSwing, false);
+      // near legs
+      leg(-12, 2.5, 0, true, false); // near hind
+      leg(11, 3, Math.PI * 0.5, false, false); // near front
 
-      // Neck & Head (rotates down smoothly when grazing)
-      const headRot =
-        c.headDown * 0.72 +
-        (c.state === "graze" ? Math.sin(t * 7 + c.id) * 0.04 : 0);
+      // ---- neck (with dewlap) + head: lowers smoothly to graze ----
+      const chew =
+        c.state === "graze" ? Math.sin(t * 7 + c.id) * 0.035 * hd : 0;
+      const neckRot =
+        lerp(0.02, 1.0, hd) +
+        (c.state === "graze" ? Math.sin(t * 1.3 + c.id) * 0.02 : 0);
+      const headRel = lerp(0.72, 0.5, hd) + chew;
+      const NL = 10.5; // neck length
       ctx.save();
-      ctx.translate(12 * s, -2 * s);
-      ctx.rotate(headRot);
-
-      // Neck
+      ctx.translate(12 * s, -4 * s);
+      ctx.rotate(neckRot);
       ctx.fillStyle = c.coat;
       ctx.beginPath();
-      ctx.moveTo(-2 * s, 4 * s);
-      ctx.lineTo(8 * s, -3 * s);
-      ctx.lineTo(9 * s, -9 * s);
-      ctx.lineTo(-3 * s, -4 * s);
+      ctx.moveTo(-4 * s, -4.6 * s);
+      ctx.quadraticCurveTo(2 * s, -5 * s, NL * s, -3.2 * s);
+      ctx.lineTo((NL + 0.5) * s, 3.2 * s);
+      ctx.quadraticCurveTo(5 * s, 8.6 * s, -3.5 * s, 11 * s); // dewlap (গলকম্বল)
+      ctx.lineTo(-6 * s, 4 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.10)";
+      ctx.beginPath();
+      ctx.moveTo(NL * s * 0.2, 4.6 * s);
+      ctx.quadraticCurveTo(5 * s, 8.4 * s, -3.5 * s, 11 * s);
+      ctx.lineTo(-1 * s, 5 * s);
       ctx.closePath();
       ctx.fill();
 
-      // Head
-      ell(ctx, 11 * s, -6.5 * s, 5.8 * s, 4.2 * s, 0.25);
-      ctx.fill();
-
-      // Pale muzzle
-      ctx.fillStyle = "#f2d5c4";
-      ell(ctx, 15.2 * s, -5.2 * s, 2.6 * s, 2.8 * s, 0.2);
-      ctx.fill();
-
-      // Small horn & ear
-      ctx.strokeStyle = "#e6dec8";
-      ctx.lineWidth = 1.5 * s;
+      // head
+      ctx.translate(NL * s, -0.2 * s);
+      ctx.rotate(headRel);
+      ctx.scale(0.78, 0.98); // shorter, deeper face
+      // horn (curved, behind the ear)
+      ctx.strokeStyle = "#e9e1cb";
+      ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
-      ctx.moveTo(8 * s, -9.8 * s);
-      ctx.quadraticCurveTo(7 * s, -13.5 * s, 9.5 * s, -14 * s);
+      ctx.moveTo(1.6 * s, -3.4 * s);
+      ctx.quadraticCurveTo(0.2 * s, -7.6 * s, 3.4 * s, -9.2 * s);
       ctx.stroke();
+      ctx.strokeStyle = "#b9ae93";
+      ctx.lineWidth = 0.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(2.4 * s, -8.2 * s);
+      ctx.lineTo(3.4 * s, -9.2 * s);
+      ctx.stroke();
+      // skull + long face
       ctx.fillStyle = c.coat;
-      ell(ctx, 7.2 * s, -8.2 * s, 2.8 * s, 1.4 * s, -0.5);
+      ctx.beginPath();
+      ctx.moveTo(-2 * s, -3.4 * s);
+      ctx.quadraticCurveTo(4 * s, -4.4 * s, 9 * s, -2.6 * s);
+      ctx.lineTo(12.4 * s, -1.4 * s);
+      ctx.quadraticCurveTo(14 * s, 0.4 * s, 12.8 * s, 2.5 * s);
+      ctx.quadraticCurveTo(7 * s, 3.8 * s, 2 * s, 3.9 * s);
+      ctx.quadraticCurveTo(-2.5 * s, 3.6 * s, -2 * s, -3.4 * s);
+      ctx.closePath();
       ctx.fill();
-
-      // Gentle eye
-      ctx.fillStyle = "#1e1b18";
-      ell(ctx, 11.5 * s, -7.4 * s, 0.95 * s, 0.95 * s);
+      if (c.isSpotted) {
+        ctx.fillStyle = c.spot;
+        ell(ctx, 3.2 * s, -1.2 * s, 3.4 * s, 2.3 * s, 0.2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(0,0,0,0.08)"; // jaw shade
+      ell(ctx, 4 * s, 3 * s, 5.2 * s, 1 * s, 0.05);
       ctx.fill();
-
+      // pale muzzle, nostril, mouth
+      ctx.fillStyle = "#efd2c2";
+      ell(ctx, 11.8 * s, 0.7 * s, 2.7 * s, 2.5 * s, 0.35);
+      ctx.fill();
+      ctx.fillStyle = "#6b4a3d";
+      ell(ctx, 12.9 * s, -0.4 * s, 0.7 * s, 0.5 * s, 0.4);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(60,36,28,0.6)";
+      ctx.lineWidth = 0.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(9.4 * s, 2.3 * s);
+      ctx.lineTo(12.6 * s, 2 * s);
+      ctx.stroke();
+      // eye
+      ctx.fillStyle = "#1c1816";
+      ell(ctx, 4.2 * s, -1 * s, 1 * s, 0.85 * s);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ell(ctx, 4.5 * s, -1.3 * s, 0.3 * s, 0.3 * s);
+      ctx.fill();
+      // drooping ear that flicks now and then
+      const flick =
+        Math.sin(t * 2.2 + c.id * 3) > 0.93 ? Math.sin(t * 40) * 0.18 : 0;
+      ctx.save();
+      ctx.translate(-0.4 * s, -2.8 * s);
+      ctx.rotate(-0.25 + flick);
+      ctx.fillStyle = c.coat;
+      ell(ctx, -2.6 * s, 0, 3.4 * s, 1.5 * s);
+      ctx.fill();
+      ctx.fillStyle = "#e3b7a4";
+      ell(ctx, -2.4 * s, 0.1 * s, 2.2 * s, 0.7 * s);
+      ctx.fill();
+      ctx.restore();
+      // the muzzle position in body coordinates (for the grass in its mouth)
+      const ta = neckRot + headRel,
+        mx = 12 + NL * Math.cos(neckRot) + 10 * Math.cos(ta),
+        my = -4 + NL * Math.sin(neckRot) - 0.2 + 10 * Math.sin(ta);
       ctx.restore();
 
-      // Little tuft of grass around mouth while grazing
-      if (c.headDown > 0.75) {
-        const gx = 23 * s,
-          gy = 13 * s;
+      // Little tuft of grass in the mouth while grazing
+      if (hd > 0.75) {
+        const gx = mx,
+          gy = Math.min(my + 0.6, GY + 0.4);
         ctx.strokeStyle = hsl(118 - this.wilt * 40, 50, 32);
-        ctx.lineWidth = 1.3 * s;
+        ctx.lineWidth = 1.2 * s;
         ctx.beginPath();
-        ctx.moveTo(gx - 2 * s, gy);
-        ctx.lineTo(gx - 4 * s, gy - 4 * s);
-        ctx.moveTo(gx, gy);
-        ctx.lineTo(gx + 1 * s, gy - 5 * s);
-        ctx.moveTo(gx + 2 * s, gy);
-        ctx.lineTo(gx + 4 * s, gy - 3.5 * s);
+        ctx.moveTo((gx - 2) * s, gy * s);
+        ctx.lineTo((gx - 3.6) * s, (gy - 3.6) * s);
+        ctx.moveTo(gx * s, gy * s);
+        ctx.lineTo((gx + 0.8) * s, (gy - 4.4) * s);
+        ctx.moveTo((gx + 2) * s, gy * s);
+        ctx.lineTo((gx + 3.6) * s, (gy - 3.2) * s);
         ctx.stroke();
       }
 
@@ -2312,19 +4739,36 @@ class Garden {
     const { ctx, t } = this,
       c = a.coat;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.fillStyle = "rgba(0,0,0,.18)";
-    ell(ctx, 0, 11.8 * s + bob, 14 * s, 3.2 * s);
+    ell(ctx, 0, 12.2 * s + bob, 14 * s, 3.2 * s);
     ctx.fill();
+    // পা: উরু থেকে সরু হয়ে নামে, নিচে কালো "মোজা" ও থাবা
     const leg = (lx, ang, far) => {
       ctx.save();
-      ctx.translate(lx * s, 3 * s);
+      ctx.translate(lx * s, 2.6 * s);
       ctx.rotate(ang);
-      ctx.strokeStyle = far ? "#24180f" : "#33231a";
-      ctx.lineWidth = 2 * s;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, 8.8 * s);
-      ctx.stroke();
+      const poly = (y0, y1, w0, w1) => {
+        ctx.beginPath();
+        ctx.moveTo(-w0 * s, y0 * s);
+        ctx.lineTo(w0 * s, y0 * s);
+        ctx.lineTo(w1 * s, y1 * s);
+        ctx.lineTo(-w1 * s, y1 * s);
+        ctx.closePath();
+      };
+      ctx.fillStyle = c;
+      poly(0, 8.4, 1.5, 0.75);
+      ctx.fill();
+      ctx.fillStyle = "#1c120c";
+      poly(5.8, 8.8, 0.85, 0.75);
+      ctx.fill();
+      ell(ctx, 0.4 * s, 9.0 * s, 1.5 * s, 0.8 * s);
+      ctx.fill();
+      if (far) {
+        ctx.fillStyle = "rgba(0,0,0,.3)";
+        poly(0, 8.4, 1.5, 0.75);
+        ctx.fill();
+      }
       ctx.restore();
     };
     leg(-8, -swing, true);
@@ -2334,83 +4778,149 @@ class Garden {
       Math.sin(t * 2.3 + a.id * 1.7) * 0.1 +
       (moving ? Math.sin(a.walkP * 0.5) * 0.07 : 0);
     ctx.save();
-    ctx.translate(-10 * s, -1.5 * s);
-    ctx.rotate(-0.2 + wag);
+    ctx.translate(-10.2 * s, -1.0 * s);
+    ctx.rotate(-0.25 + wag);
+    const tail = () => {
+      ctx.beginPath();
+      ctx.moveTo(1 * s, -2.2 * s);
+      ctx.bezierCurveTo(-5 * s, -6.2 * s, -14 * s, -5.6 * s, -19 * s, -1.2 * s);
+      ctx.bezierCurveTo(-14 * s, 4.6 * s, -5 * s, 4.4 * s, 1 * s, 2.4 * s);
+      ctx.closePath();
+    };
     ctx.fillStyle = c;
-    ell(ctx, -9 * s, 0, 9.5 * s, 3.8 * s);
+    tail();
     ctx.fill();
-    ctx.fillStyle = a.tip;
-    ell(ctx, -16.3 * s, 0, 2.8 * s, 2.1 * s);
+    ctx.save();
+    tail();
+    ctx.clip();
+    ctx.fillStyle = "rgba(60,25,8,.22)"; // নিচের দিক গাঢ়
+    ell(ctx, -8 * s, 3.2 * s, 12 * s, 2.6 * s);
+    ctx.fill();
+    ctx.fillStyle = a.tip; // সাদা ডগা
+    ell(ctx, -19.4 * s, -1.2 * s, 4.6 * s, 5 * s);
     ctx.fill();
     ctx.restore();
-    // শরীর + হালকা পেট
+    ctx.strokeStyle = "rgba(255,225,190,.16)"; // লোমের টান
+    ctx.lineWidth = Math.max(0.6, 0.5 * s);
+    ctx.beginPath();
+    ctx.moveTo(-1 * s, -0.4 * s);
+    ctx.quadraticCurveTo(-9 * s, -2.4 * s, -16 * s, -1 * s);
+    ctx.moveTo(-1 * s, 1 * s);
+    ctx.quadraticCurveTo(-9 * s, 1.4 * s, -15 * s, 0.4 * s);
+    ctx.stroke();
+    ctx.restore();
+    // শরীর: গভীর বুক, ওঠানো পেট, ঢালু পিঠ
     ctx.fillStyle = c;
-    ell(ctx, 0, 0, 12 * s, 5.4 * s);
+    ctx.beginPath();
+    ctx.moveTo(-11.5 * s, -0.5 * s);
+    ctx.bezierCurveTo(-10 * s, -5.2 * s, -2 * s, -5.6 * s, 4 * s, -5.0 * s);
+    ctx.bezierCurveTo(8.5 * s, -4.8 * s, 11.2 * s, -2.5 * s, 11 * s, 0.8 * s);
+    ctx.bezierCurveTo(10.5 * s, 3.8 * s, 7 * s, 5.2 * s, 3 * s, 4.4 * s);
+    ctx.bezierCurveTo(-1 * s, 3.0 * s, -5.5 * s, 2.8 * s, -8.5 * s, 4.2 * s);
+    ctx.bezierCurveTo(-11.5 * s, 5 * s, -12.6 * s, 2 * s, -11.5 * s, -0.5 * s);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = a.belly;
-    ell(ctx, 1 * s, 3 * s, 7.5 * s, 2.2 * s);
+    ctx.fillStyle = "rgba(60,25,8,.12)"; // উরুর গোল
+    ell(ctx, -7.5 * s, 1.2 * s, 4.3 * s, 3.6 * s);
     ctx.fill();
+    ctx.fillStyle = a.belly; // বুকের সাদা অংশ
+    ell(ctx, 8.2 * s, 2.4 * s, 3.2 * s, 2.2 * s);
+    ctx.fill();
+    ell(ctx, 2 * s, 3.9 * s, 7 * s, 1.1 * s);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(60,25,8,.35)"; // পিঠের গাঢ় রেখা
+    ctx.lineWidth = 2.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(-9 * s, -3.8 * s);
+    ctx.quadraticCurveTo(-2 * s, -5.2 * s, 5 * s, -4.6 * s);
+    ctx.stroke();
     leg(-9.5, swing, false);
     leg(7.5, -swing, false);
     // মাথা (তোলে/নামায়)
     ctx.save();
     ctx.translate(10 * s, (-2.5 + a.drop) * s);
     ctx.rotate(a.head);
-    ctx.fillStyle = c;
-    ell(ctx, -1 * s, 1.2 * s, 6 * s, 4.4 * s, -0.4);
-    ctx.fill(); // গলা
-    ell(ctx, 3 * s, -1.5 * s, 5.2 * s, 4 * s, 0.1);
-    ctx.fill(); // খুলি
-    ctx.beginPath();
-    ctx.moveTo(5 * s, -4.3 * s);
-    ctx.lineTo(13.6 * s, -1.1 * s);
-    ctx.lineTo(5.5 * s, 1.7 * s);
-    ctx.closePath();
-    ctx.fill(); // মুখ
-    ctx.fillStyle = a.belly;
-    ctx.beginPath();
-    ctx.moveTo(3.5 * s, 0.8 * s);
-    ctx.lineTo(12.4 * s, -0.5 * s);
-    ctx.lineTo(6 * s, 2.5 * s);
-    ctx.closePath();
-    ctx.fill(); // ফ্যাকাশে চোয়াল
-    ctx.fillStyle = "#17100c";
-    ell(ctx, 13.5 * s, -1.2 * s, 1.15 * s, 1 * s);
-    ctx.fill(); // নাক
     const tw =
       Math.sin(t * 3.1 + a.id * 2.2) * 0.05 * (a.state === "look" ? 2.6 : 1); // কান নড়ে
-    ctx.fillStyle = "#7d3a17";
-    ctx.save();
-    ctx.translate(3.6 * s, -4.6 * s);
-    ctx.rotate(-tw);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(1.6 * s, -6.6 * s);
-    ctx.lineTo(4.2 * s, 0.6 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    const ear = (ox, oy, rot, col) => {
+      ctx.save();
+      ctx.translate(ox * s, oy * s);
+      ctx.rotate(rot);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-0.7 * s, -5 * s, 0.2 * s, -8.4 * s);
+      ctx.quadraticCurveTo(2.8 * s, -6 * s, 4.4 * s, 0.4 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#e8cfae";
+      ctx.beginPath();
+      ctx.moveTo(0.9 * s, -0.4 * s);
+      ctx.quadraticCurveTo(0.5 * s, -4 * s, 0.9 * s, -6.2 * s);
+      ctx.quadraticCurveTo(2.4 * s, -4.4 * s, 3.2 * s, -0.4 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    ear(3.6, -4.2, -tw, "#7d3a17"); // দূরের কান
     ctx.fillStyle = c;
-    ctx.save();
-    ctx.translate(0.4 * s, -4.4 * s);
-    ctx.rotate(tw);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(-0.4 * s, -7.2 * s);
-    ctx.lineTo(4 * s, -0.8 * s);
+    ell(ctx, -1 * s, 1.2 * s, 6 * s, 4.4 * s, -0.4); // গলা
+    ctx.fill();
+    ctx.beginPath(); // খুলি ও লম্বা মুখ
+    ctx.moveTo(-2 * s, -3.2 * s);
+    ctx.bezierCurveTo(2 * s, -6.3 * s, 7 * s, -4.4 * s, 8.2 * s, -2.6 * s);
+    ctx.bezierCurveTo(
+      10.5 * s,
+      -2.3 * s,
+      12.5 * s,
+      -1.6 * s,
+      13.8 * s,
+      -1.0 * s,
+    );
+    ctx.bezierCurveTo(13.8 * s, 0.2 * s, 12 * s, 1.3 * s, 9.5 * s, 1.7 * s);
+    ctx.bezierCurveTo(6 * s, 3.0 * s, 1.5 * s, 4.6 * s, -2.6 * s, 3.4 * s);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#2a1a12";
+    ctx.fillStyle = a.belly; // সাদা চোয়াল ও গাল
     ctx.beginPath();
-    ctx.moveTo(0.8 * s, -1.2 * s);
-    ctx.lineTo(0.2 * s, -5.6 * s);
-    ctx.lineTo(3 * s, -1.4 * s);
+    ctx.moveTo(3 * s, 1.5 * s);
+    ctx.quadraticCurveTo(5 * s, -0.6 * s, 9 * s, -0.5 * s);
+    ctx.quadraticCurveTo(12.6 * s, -0.4 * s, 13.3 * s, 0.3 * s);
+    ctx.quadraticCurveTo(11.5 * s, 1.6 * s, 9 * s, 1.8 * s);
+    ctx.quadraticCurveTo(5.5 * s, 3.6 * s, 2.2 * s, 3.9 * s);
     ctx.closePath();
     ctx.fill();
-    ctx.restore();
+    ctx.strokeStyle = "rgba(25,12,6,.5)"; // চোখ থেকে নাক পর্যন্ত কালচে টান
+    ctx.lineWidth = 0.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(6.8 * s, -2.2 * s);
+    ctx.quadraticCurveTo(10 * s, -1.1 * s, 12.8 * s, -1.1 * s);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(25,12,6,.6)"; // মুখের রেখা
+    ctx.lineWidth = 0.6 * s;
+    ctx.beginPath();
+    ctx.moveTo(13 * s, 0.1 * s);
+    ctx.lineTo(9.8 * s, 0.9 * s);
+    ctx.stroke();
+    ctx.fillStyle = "#17100c";
+    ell(ctx, 13.7 * s, -1.0 * s, 1.15 * s, 0.95 * s); // নাক
+    ctx.fill();
+    ctx.fillStyle = "rgba(20,10,5,.6)"; // গোঁফের ফোঁটা
+    [
+      [11.4, -0.4],
+      [10.6, 0.2],
+      [11.9, 0.3],
+    ].forEach(([px, py]) => {
+      ell(ctx, px * s, py * s, 0.18 * s, 0.18 * s);
+      ctx.fill();
+    });
+    ear(0.4, -4.4, tw, c); // কাছের কান
     ctx.fillStyle = "#120c08";
-    ell(ctx, 6.1 * s, -2.6 * s, 1 * s, 0.75 * s, 0.25);
-    ctx.fill(); // চোখ
+    ell(ctx, 6.1 * s, -2.6 * s, 1.05 * s, 0.7 * s, 0.3); // চোখ
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,230,160,.8)";
+    ell(ctx, 6.4 * s, -2.8 * s, 0.22 * s, 0.2 * s);
+    ctx.fill();
     ctx.restore();
     const th = a.head,
       ex = 6.1,
@@ -2420,107 +4930,185 @@ class Garden {
       (-2.5 + a.drop + ex * Math.sin(th) + ey * Math.cos(th)) * s,
     ];
   }
-  /** গন্ধগোকুল: লম্বাটে নিচু শরীর, কালো ফোঁটা, ডোরাকাটা লেজ, মুখে কালো মাস্ক। */
+  /** গন্ধগোকুল: লম্বাটে নিচু শরীর, পিঠে কালো কেশর, ফোঁটা, গলায় ডোরা, সাদা-কালো বলয়ের লেজ, মুখে কালো মাস্ক। */
   drawCivet(a, s, swing, bob, moving) {
     const { ctx, t } = this,
       c = a.coat;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.fillStyle = "rgba(0,0,0,.18)";
-    ell(ctx, 0, 8.6 * s + bob, 15 * s, 2.8 * s);
+    ell(ctx, 0, 9.4 * s + bob, 15 * s, 2.8 * s);
     ctx.fill();
-    const leg = (lx, ang) => {
+    const leg = (lx, ang, far) => {
       ctx.save();
-      ctx.translate(lx * s, 2.5 * s);
+      ctx.translate(lx * s, 2.4 * s);
       ctx.rotate(ang);
-      ctx.strokeStyle = "#2b2521";
-      ctx.lineWidth = 2.1 * s;
+      ctx.fillStyle = far ? "#14110e" : "#1f1a17";
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, 5.8 * s);
-      ctx.stroke();
+      ctx.moveTo(-1.3 * s, 0);
+      ctx.lineTo(1.3 * s, 0);
+      ctx.lineTo(0.95 * s, 6 * s);
+      ctx.lineTo(-0.95 * s, 6 * s);
+      ctx.closePath();
+      ctx.fill();
+      ell(ctx, 0.3 * s, 6.2 * s, 1.5 * s, 0.75 * s);
+      ctx.fill();
       ctx.restore();
     };
-    leg(-9, -swing);
-    leg(9, swing);
-    // বলয়-দাগ কাটা লম্বা লেজ
+    leg(-9, -swing, true);
+    leg(9, swing, true);
+    // সাদা-কালো বলয় আঁকা লম্বা লেজ
     const sway =
       Math.sin(t * 1.8 + a.id * 2) * 2.2 * s +
       (moving ? Math.sin(a.walkP * 0.5) * 1.2 * s : 0);
+    const tailPt = (u) => [
+      2 * (1 - u) * u * (-10 * s) + u * u * (-23 * s),
+      2 * (1 - u) * u * (-4 * s + sway) + u * u * (1.5 * s + sway * 0.7),
+    ];
     ctx.save();
     ctx.translate(-12 * s, -1 * s);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-10 * s, -4 * s + sway, -23 * s, 1.5 * s + sway * 0.7);
-    ctx.strokeStyle = c;
-    ctx.lineWidth = 3.2 * s;
-    ctx.stroke();
+    const NT = 14;
     ctx.lineCap = "butt";
-    ctx.strokeStyle = "#37302a";
-    ctx.setLineDash([2.2 * s, 2.8 * s]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#37302a";
-    ell(ctx, -23 * s, 1.5 * s + sway * 0.7, 1.5 * s, 1.7 * s);
+    for (let i = 0; i < NT; i++) {
+      const p0 = tailPt(i / NT),
+        p1 = tailPt((i + 1) / NT);
+      ctx.strokeStyle = i % 2 === 0 && i < NT - 3 ? "#d9d2c1" : "#2d2723";
+      ctx.lineWidth = lerp(4.4, 2.6, i / NT) * s;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.stroke();
+    }
+    const pe = tailPt(1);
+    ctx.fillStyle = "#2d2723";
+    ell(ctx, pe[0], pe[1], 1.4 * s, 1.4 * s);
     ctx.fill();
     ctx.restore();
-    // শরীর, পিঠের দাগ, ফোঁটা
+    ctx.lineCap = "round";
+    // শরীর
     ctx.fillStyle = c;
-    ell(ctx, 0, 0, 13 * s, 4.6 * s);
-    ctx.fill();
-    ctx.strokeStyle = "#4a4238";
-    ctx.lineWidth = 1.3 * s;
     ctx.beginPath();
-    ctx.moveTo(-10 * s, -3 * s);
-    ctx.quadraticCurveTo(0, -4.6 * s, 10 * s, -3.1 * s);
+    ctx.moveTo(-12.5 * s, 0.2 * s);
+    ctx.bezierCurveTo(-12 * s, -4.2 * s, -5 * s, -5 * s, 1 * s, -4.9 * s);
+    ctx.bezierCurveTo(6 * s, -4.8 * s, 11 * s, -3.6 * s, 12.6 * s, -0.8 * s);
+    ctx.bezierCurveTo(12.8 * s, 2.6 * s, 8 * s, 4.4 * s, 2 * s, 4.5 * s);
+    ctx.bezierCurveTo(-5 * s, 4.6 * s, -11.8 * s, 4.2 * s, -12.5 * s, 0.2 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(230,222,205,.28)"; // হালকা পেট
+    ell(ctx, 0.5 * s, 3.5 * s, 9 * s, 1.0 * s);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(48,40,34,.85)"; // পিঠের গাঢ় ডোরা
+    ctx.lineWidth = 2.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(-11 * s, -3.0 * s);
+    ctx.quadraticCurveTo(0, -5.2 * s, 11 * s, -3.0 * s);
     ctx.stroke();
-    ctx.fillStyle = "#463e35";
+    ctx.fillStyle = "#2b251f"; // খাড়া কালো কেশর
+    for (let i = 0; i < 11; i++) {
+      const px = -10 + i * 2,
+        py = -4.7 + 0.014 * px * px;
+      ctx.beginPath();
+      ctx.moveTo((px - 0.9) * s, py * s);
+      ctx.lineTo((px + 0.2) * s, (py - 1.7) * s);
+      ctx.lineTo((px + 1.1) * s, py * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = "#463e35"; // ফোঁটা
     [
-      [-7, -0.8],
-      [-3.5, 1.4],
-      [0.5, -1.4],
-      [4.5, 1],
-      [8, -1],
-      [-1, -2.8],
-    ].forEach(([x, y]) => {
-      ell(ctx, x * s, y * s, 1.1 * s, 1 * s);
+      [-9, -1.2],
+      [-6.5, 0.2],
+      [-4, -1.6],
+      [-1.5, 0.4],
+      [1, -1.5],
+      [3.5, 0.6],
+      [6, -1.2],
+      [8.5, 0.2],
+      [-8, 2],
+      [-3, 2.4],
+      [2, 2.5],
+      [7, 2],
+    ].forEach(([x, y], i) => {
+      ell(ctx, x * s, y * s, (0.95 + (i % 3) * 0.1) * s, 0.9 * s);
       ctx.fill();
     });
-    leg(-10.5, swing);
-    leg(10, -swing);
+    ctx.strokeStyle = "rgba(34,28,24,.8)"; // গলার কালো ডোরা
+    ctx.lineWidth = 1.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(8 * s, -3.6 * s);
+    ctx.quadraticCurveTo(9.2 * s, -1.4 * s, 8.6 * s, 1.2 * s);
+    ctx.moveTo(10.2 * s, -3.2 * s);
+    ctx.quadraticCurveTo(11.2 * s, -1.2 * s, 10.8 * s, 0.6 * s);
+    ctx.stroke();
+    leg(-10.5, swing, false);
+    leg(10, -swing, false);
     // মাথা
     ctx.save();
     ctx.translate(11.5 * s, (-1.2 + a.drop) * s);
     ctx.rotate(a.head);
     ctx.fillStyle = c;
-    ell(ctx, -1 * s, 0.8 * s, 5.5 * s, 3.6 * s, -0.3);
-    ctx.fill(); // গলা
-    ell(ctx, 3 * s, -0.8 * s, 4.8 * s, 3.4 * s);
-    ctx.fill(); // খুলি
+    ell(ctx, -1 * s, 0.8 * s, 5.5 * s, 3.6 * s, -0.3); // গলা
+    ctx.fill();
+    ctx.strokeStyle = "rgba(34,28,24,.8)";
+    ctx.lineWidth = 1.1 * s;
+    ctx.beginPath();
+    ctx.moveTo(-3.2 * s, -2.2 * s);
+    ctx.quadraticCurveTo(-2.4 * s, 0.4 * s, -3.0 * s, 2.8 * s);
+    ctx.moveTo(-0.6 * s, -2.6 * s);
+    ctx.quadraticCurveTo(0.2 * s, 0.2 * s, -0.4 * s, 2.9 * s);
+    ctx.stroke();
+    ctx.fillStyle = c;
+    ell(ctx, 3 * s, -0.8 * s, 4.8 * s, 3.4 * s); // খুলি
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(5 * s, -2.9 * s);
     ctx.lineTo(12 * s, -0.3 * s);
     ctx.lineTo(5.5 * s, 1.8 * s);
     ctx.closePath();
     ctx.fill(); // সরু মুখ
+    ctx.fillStyle = "#d9d1c0"; // ফ্যাকাশে নাক-মুখ
+    ell(ctx, 8.8 * s, 0.4 * s, 3.2 * s, 1.3 * s, 0.14);
+    ctx.fill();
     ctx.fillStyle = "#2a2420";
-    ell(ctx, 5.2 * s, -1.2 * s, 3.4 * s, 1.7 * s, 0.12);
-    ctx.fill(); // কালো মাস্ক
+    ell(ctx, 5.2 * s, -1.2 * s, 3.4 * s, 1.7 * s, 0.12); // কালো মাস্ক
+    ctx.fill();
     ctx.fillStyle = "#eee8da";
-    ell(ctx, 5.4 * s, -2.7 * s, 1.1 * s, 0.7 * s, 0.3);
-    ctx.fill(); // ভুরুর সাদা দাগ
-    ell(ctx, 7 * s, 0.5 * s, 1.3 * s, 0.8 * s, 0.2);
-    ctx.fill(); // নাকের পাশে সাদা দাগ
+    ell(ctx, 3.1 * s, -3.0 * s, 1.8 * s, 0.8 * s, 0.1); // কপালের সাদা দাগ
+    ctx.fill();
+    ell(ctx, 4.4 * s, 1.0 * s, 2.2 * s, 0.8 * s, 0.1); // গালের সাদা দাগ
+    ctx.fill();
+    ell(ctx, 5.4 * s, -2.7 * s, 1.1 * s, 0.7 * s, 0.3); // ভুরু
+    ctx.fill();
     ctx.fillStyle = "#17120f";
-    ell(ctx, 11.9 * s, -0.4 * s, 1 * s, 0.9 * s);
-    ctx.fill(); // নাক
-    ctx.fillStyle = "#4a4238";
+    ell(ctx, 11.9 * s, -0.4 * s, 1 * s, 0.9 * s); // নাক
+    ctx.fill();
+    ctx.strokeStyle = "rgba(235,230,215,.55)"; // গোঁফ
+    ctx.lineWidth = Math.max(0.5, 0.35 * s);
+    ctx.beginPath();
+    [
+      [12.4, -1.6],
+      [12.9, 0.2],
+      [12.3, 2.0],
+    ].forEach(([px, py]) => {
+      ctx.moveTo(10 * s, 0.1 * s);
+      ctx.lineTo(px * s, py * s);
+    });
+    ctx.stroke();
+    ctx.fillStyle = "#4a4238"; // গোল কান
     ell(ctx, 1.3 * s, -3.6 * s, 1.5 * s, 1.9 * s, -0.2);
     ctx.fill();
     ell(ctx, 3.4 * s, -3.9 * s, 1.4 * s, 1.8 * s, 0.1);
-    ctx.fill(); // কান
-    ctx.fillStyle = "#f2efcf";
+    ctx.fill();
+    ctx.fillStyle = "#cbbfa8";
+    ell(ctx, 3.4 * s, -3.7 * s, 0.7 * s, 1.0 * s, 0.1);
+    ctx.fill();
+    ctx.fillStyle = "#f2efcf"; // চোখ
     ell(ctx, 5.7 * s, -1.4 * s, 0.75 * s, 0.6 * s);
-    ctx.fill(); // চোখ
+    ctx.fill();
+    ctx.fillStyle = "#1a1512";
+    ell(ctx, 5.85 * s, -1.4 * s, 0.3 * s, 0.5 * s);
+    ctx.fill();
     ctx.restore();
     const th = a.head,
       ex = 5.7,
@@ -2545,26 +5133,161 @@ class Garden {
     ell(ctx, bx, by + 2, (30 + g * 60) * sc, (8 + g * 10) * sc);
     ctx.fill();
     this.branch(bx, by, h * 0.5 * 0.31, (hash(1) - 0.5) * 0.08, 0, 0);
-    // fruits (good deeds)
-    const nF = Math.min(Math.round(this.fruitN), 70);
+    // fruits (good deeds): each one hangs from a twig on its own stalk
+    const nF = Math.min(Math.round(this.fruitN), 70),
+      fsz = SCENE.fruitSize;
     for (let i = 0; i < nF && this.tips.length; i++) {
       const tip = this.tips[(i * 5 + 3) % this.tips.length],
-        sw = Math.sin(this.t * 1.2 + i) * 1.2 * sc;
-      const fx = tip.x + (hash(i, 71) - 0.5) * 22 * sc + sw,
-        fy = tip.y + (4 + hash(i, 72) * 14) * sc,
-        r = (4 + hash(i, 73) * 1.6) * sc * clamp(g * 1.6, 0.55, 1);
+        u = 0.45 + 0.5 * hash(i, 74),
+        px = lerp(tip.x0, tip.x, u),
+        py = lerp(tip.y0, tip.y, u),
+        th = Math.sin(this.t * 1.2 + i) * 0.07,
+        r = (4.4 + hash(i, 73) * 1.5) * sc * fsz * clamp(g * 1.6, 0.55, 1),
+        ls = r * (0.5 + 0.3 * hash(i, 75)),
+        kind = i % 3,
+        dist = ls + r * (kind === 1 ? 1.15 : 0.95),
+        fx = px + Math.sin(th) * dist,
+        fy = py + Math.cos(th) * dist;
+      // stalk
       ctx.strokeStyle = "#5b4426";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = Math.max(1, 0.9 * sc);
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(fx, fy - r);
-      ctx.lineTo(fx - sw * 0.5, fy - r - 4 * sc);
+      ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(
+        px + Math.sin(th) * ls * 0.4 + r * 0.15,
+        py + ls * 0.55,
+        fx - Math.sin(th) * r * 0.9,
+        fy - Math.cos(th) * r * 0.95,
+      );
       ctx.stroke();
-      ctx.fillStyle = [hsl(2, 72, 48), hsl(43, 92, 54), hsl(24, 90, 52)][i % 3];
-      ell(ctx, fx, fy, r, r);
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(th);
+      let gr;
+      if (kind === 0) {
+        // apple-like red fruit with a dimple and a highlight
+        gr = ctx.createRadialGradient(
+          -r * 0.3,
+          -r * 0.35,
+          r * 0.1,
+          0,
+          0,
+          r * 1.1,
+        );
+        gr.addColorStop(0, hsl(6, 82, 62));
+        gr.addColorStop(1, hsl(358, 70, 36));
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.8);
+        ctx.bezierCurveTo(
+          r * 0.55,
+          -r * 1.12,
+          r * 1.15,
+          -r * 0.5,
+          r * 1,
+          r * 0.2,
+        );
+        ctx.bezierCurveTo(r * 0.85, r * 0.95, r * 0.3, r * 1.05, 0, r * 0.92);
+        ctx.bezierCurveTo(
+          -r * 0.3,
+          r * 1.05,
+          -r * 0.85,
+          r * 0.95,
+          -r * 1,
+          r * 0.2,
+        );
+        ctx.bezierCurveTo(
+          -r * 1.15,
+          -r * 0.5,
+          -r * 0.55,
+          -r * 1.12,
+          0,
+          -r * 0.8,
+        );
+        ctx.fill();
+        ctx.fillStyle = "rgba(60,15,10,.45)";
+        ell(ctx, 0, -r * 0.8, r * 0.22, r * 0.12);
+        ctx.fill();
+      } else if (kind === 1) {
+        // mango-like: long teardrop, green shoulder fading to gold
+        gr = ctx.createLinearGradient(0, -r * 1.2, 0, r * 1.3);
+        gr.addColorStop(0, hsl(92, 52, 42));
+        gr.addColorStop(0.35, hsl(48, 92, 56));
+        gr.addColorStop(1, hsl(26, 90, 52));
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.1);
+        ctx.bezierCurveTo(
+          r * 0.95,
+          -r * 1.2,
+          r * 1,
+          r * 0.5,
+          r * 0.2,
+          r * 1.25,
+        );
+        ctx.bezierCurveTo(
+          -r * 0.5,
+          r * 1.35,
+          -r * 1.05,
+          r * 0.3,
+          -r * 0.7,
+          -r * 0.6,
+        );
+        ctx.bezierCurveTo(-r * 0.55, -r * 1, -r * 0.2, -r * 1.15, 0, -r * 1.1);
+        ctx.fill();
+      } else {
+        // orange-like citrus with pores and a green calyx
+        gr = ctx.createRadialGradient(
+          -r * 0.3,
+          -r * 0.3,
+          r * 0.1,
+          0,
+          0,
+          r * 1.1,
+        );
+        gr.addColorStop(0, hsl(34, 96, 64));
+        gr.addColorStop(1, hsl(22, 90, 42));
+        ctx.fillStyle = gr;
+        ell(ctx, 0, 0, r, r * 0.96);
+        ctx.fill();
+        ctx.fillStyle = "rgba(150,70,10,.35)";
+        for (let m = 0; m < 6; m++) {
+          ell(
+            ctx,
+            (hash(i, 80 + m) - 0.5) * r * 1.2,
+            (hash(i, 90 + m) - 0.3) * r * 1.1,
+            r * 0.06,
+            r * 0.06,
+          );
+          ctx.fill();
+        }
+        ctx.fillStyle = hsl(110, 50, 32);
+        for (let m = 0; m < 4; m++) {
+          ctx.save();
+          ctx.translate(0, -r * 0.92);
+          ctx.rotate(-0.9 + m * 0.6);
+          ell(ctx, 0, -r * 0.18, r * 0.09, r * 0.24);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      // glossy highlight
+      ctx.fillStyle = "rgba(255,255,255,.42)";
+      ell(ctx, -r * 0.38, -r * 0.35, r * 0.2, r * 0.3, 0.6);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.45)";
-      ell(ctx, fx - r * 0.3, fy - r * 0.3, r * 0.28, r * 0.28);
+      ctx.restore();
+      // a small leaf at the stalk
+      ctx.save();
+      ctx.translate(px + Math.sin(th) * ls * 0.5, py + ls * 0.45);
+      ctx.rotate(0.9);
+      ctx.fillStyle = hsl(112, 50, 32);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(r * 0.3, -r * 0.35, r * 0.8, -r * 0.25, r * 0.95, 0);
+      ctx.bezierCurveTo(r * 0.8, r * 0.25, r * 0.3, r * 0.35, 0, 0);
       ctx.fill();
+      ctx.restore();
       this.fruitPts.push({ x: fx, y: fy, r });
     }
     const c = this._c;
@@ -2619,39 +5342,63 @@ class Garden {
       )
         kids = true;
     }
-    if (!kids) this.leafCluster(x2, y2, id, lg);
+    if (!kids) this.leafCluster(x2, y2, id, lg, x, y, a);
     return true;
   }
-  leafCluster(x, y, id, lg) {
+  leafCluster(x, y, id, lg, x0 = x, y0 = y, ba = 0) {
     const { ctx, sc, t } = this,
-      n = Math.round(this.dens);
-    this.tips.push({ x, y, id });
-    const c = this._c;
-    c.x0 = Math.min(c.x0, x - 20 * sc);
-    c.x1 = Math.max(c.x1, x + 20 * sc);
-    c.y0 = Math.min(c.y0, y - 20 * sc);
+      n = Math.max(1, Math.round(this.dens * SCENE.leafDensity)),
+      big = SCENE.leafSize;
+    this.tips.push({ x, y, id, x0, y0 });
+    const c = this._c,
+      ext = 20 * sc * big;
+    c.x0 = Math.min(c.x0, x - ext);
+    c.x1 = Math.max(c.x1, x + ext);
+    c.y0 = Math.min(c.y0, y - ext);
     c.y1 = Math.max(c.y1, y);
+    const grow = ba - Math.PI / 2; // direction in which this twig grows
     for (let j = 0; j < n; j++) {
       const r = hash(id, 20 + j),
         r2 = hash(id, 40 + j),
-        an = r * 6.283,
-        dist = (6 + r2 * 16) * sc * (0.4 + lg * 0.6);
-      const wilted = hash(id, 60 + j) < this.wilt * 1.15,
-        sw = Math.sin(t * 1.6 + id + j) * 1.2 * sc;
-      const lx = x + Math.cos(an) * dist + sw,
-        ly = y + Math.sin(an) * dist * 0.75 - 4 * sc + (wilted ? 5 * sc : 0);
-      ctx.fillStyle = wilted
-        ? hsl(28 + r * 22, 55, 34 + r2 * 10)
-        : hsl(95 + r * 45, 45 + r2 * 15, 30 + r * 16);
-      ell(
-        ctx,
-        lx,
-        ly,
-        6 * sc * (0.8 + r * 0.5) * lg,
-        3.4 * sc * (0.8 + r * 0.5) * lg,
-        an + (wilted ? 1.2 : 0) + sw * 0.05,
-      );
+        r3 = hash(id, 80 + j),
+        wilted = hash(id, 60 + j) < this.wilt * 1.15;
+      // every leaf is fixed to the twig: near the tip or a little way back along it
+      const u = j === 0 ? 1 : 0.4 + 0.6 * r3,
+        px = lerp(x0, x, u),
+        py = lerp(y0, y, u);
+      let ang = grow + (j === 0 ? (r - 0.5) * 0.7 : (r - 0.5) * 2.6);
+      if (wilted) ang = lerp(ang, Math.PI / 2 + (r - 0.5) * 0.9, 0.65); // droops
+      ang += Math.sin(t * 1.6 + id + j) * 0.1;
+      const L = 12 * sc * big * (0.8 + r2 * 0.5) * lg * (wilted ? 0.85 : 1),
+        Wd = L * 0.3;
+      const hue = wilted ? 28 + r * 22 : 95 + r * 45,
+        sat = wilted ? 55 : 45 + r2 * 15,
+        lit = wilted ? 34 + r2 * 10 : 30 + r * 16;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      // tiny leaf-stalk (বোঁটা) joining the leaf to the twig
+      ctx.strokeStyle = hsl(70, 30, 28);
+      ctx.lineWidth = Math.max(0.8, 0.9 * sc);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(L * 0.14, 0);
+      ctx.stroke();
+      // pointed leaf blade
+      ctx.fillStyle = hsl(hue, sat, lit);
+      ctx.beginPath();
+      ctx.moveTo(L * 0.1, 0);
+      ctx.bezierCurveTo(L * 0.22, -Wd * 1.15, L * 0.68, -Wd * 0.95, L, 0);
+      ctx.bezierCurveTo(L * 0.68, Wd * 0.95, L * 0.22, Wd * 1.15, L * 0.1, 0);
       ctx.fill();
+      // lighter midrib
+      ctx.strokeStyle = hsl(hue, sat - 10, lit + 14, 0.55);
+      ctx.lineWidth = Math.max(0.6, 0.6 * sc);
+      ctx.beginPath();
+      ctx.moveTo(L * 0.1, 0);
+      ctx.lineTo(L * 0.9, 0);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -2675,21 +5422,48 @@ class Garden {
         x: lerp(x0, x1, Math.random()),
         y: y0 - 30 * sc + Math.random() * 20,
         vy: (140 + Math.random() * 120) * sc,
+        vx: (14 + Math.random() * 6) * sc,
         gy: b.y + Math.random() * 36 * sc,
       });
     }
     this.drops = this.drops.filter((d) => {
       d.y += d.vy * dt;
+      d.x += d.vx * dt;
       if (d.y >= d.gy) {
         this.ripples.push({ x: d.x, y: d.gy, r: 0 });
+        this.splashes = this.splashes || [];
+        if (this.splashes.length < 300)
+          for (let k = 0; k < 4; k++)
+            this.splashes.push({
+              x: d.x,
+              y: d.gy,
+              vx: (Math.random() - 0.5) * 50 * sc,
+              vy: -(30 + Math.random() * 45) * sc,
+              life: 1,
+            });
         return false;
       }
-      ctx.fillStyle = "rgba(130,200,255,.85)";
-      ell(ctx, d.x, d.y, 1.8 * sc, 4 * sc);
+      // বৃষ্টির ফোঁটা: হালকা লম্বা টান + উজ্জ্বল মাথা, হাওয়ায় সামান্য হেলানো
+      const sl = d.vx / d.vy,
+        len = Math.min(26 * sc, 9 * sc + d.vy * 0.045);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(170,215,255,.22)";
+      ctx.lineWidth = 1.1 * sc;
+      ctx.beginPath();
+      ctx.moveTo(d.x - sl * len, d.y - len);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(225,242,255,.8)";
+      ctx.lineWidth = 1.5 * sc;
+      ctx.beginPath();
+      ctx.moveTo(d.x - sl * len * 0.38, d.y - len * 0.38);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ell(ctx, d.x, d.y, 1.1 * sc, 1.5 * sc);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.7)";
-      ell(ctx, d.x - 0.5 * sc, d.y - 1 * sc, 0.6 * sc, 1.4 * sc);
-      ctx.fill();
+      ctx.restore();
       return true;
     });
     this.ripples = this.ripples.filter((r) => {
@@ -2702,28 +5476,67 @@ class Garden {
       ctx.stroke();
       return true;
     });
+    // মাটিতে/জলে পড়ার সময় ছিটকে ওঠা ছোট ছোট জলকণা
+    this.splashes = (this.splashes || []).filter((p) => {
+      p.vy += 260 * sc * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt * 2.6;
+      if (p.life <= 0) return false;
+      ctx.fillStyle = `rgba(215,238,255,${0.8 * p.life})`;
+      ell(ctx, p.x, p.y, 0.9 * sc, 0.9 * sc);
+      ctx.fill();
+      return true;
+    });
     this.leafAcc += this.wilt * 2.5 * dt;
     while (this.leafAcc > 1) {
       this.leafAcc--;
-      if (this.falling.length > 60 || !c.ok) break;
+      if (this.falling.length > 60 || !c.ok || !this.tips.length) break;
+      // a leaf lets go of a real twig (never from empty air above the tree)
+      const tp = this.tips[Math.floor(Math.random() * this.tips.length)];
       this.falling.push({
-        x: lerp(c.x0, c.x1, Math.random()),
-        y: lerp(c.y0, c.y1, Math.random()),
+        x: tp.x + (Math.random() - 0.5) * 8 * sc,
+        y: tp.y + (Math.random() - 0.5) * 5 * sc,
         ph: Math.random() * 6,
+        a0: Math.random() * 6.28,
+        hue: 22 + Math.random() * 26,
+        sz: 0.85 + Math.random() * 0.35,
         gy: b.y + Math.random() * 40 * sc,
         life: 1,
       });
     }
     this.falling = this.falling.filter((f) => {
-      if (f.y < f.gy) {
+      const air = f.y < f.gy;
+      if (air) {
         f.y += 38 * sc * dt;
         f.x += Math.sin(this.t * 2 + f.ph) * 22 * dt;
       } else f.life -= dt * 0.4;
       if (f.life <= 0) return false;
+      const L = 12 * sc * SCENE.leafSize * 0.95 * f.sz,
+        Wd = L * 0.3;
       ctx.globalAlpha = clamp(f.life);
-      ctx.fillStyle = hsl(30, 60, 36);
-      ell(ctx, f.x, f.y, 5 * sc, 2.8 * sc, this.t * 2 + f.ph);
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.a0 + (air ? Math.sin(this.t * 2.2 + f.ph) * 0.9 : 0));
+      // tumbles (flips) while falling, lies flat once landed
+      ctx.scale(
+        1,
+        air ? 0.35 + 0.65 * Math.abs(Math.cos(this.t * 2.6 + f.ph)) : 0.45,
+      );
+      ctx.translate(-L * 0.5, 0);
+      ctx.fillStyle = hsl(f.hue, 58, 38);
+      ctx.beginPath();
+      ctx.moveTo(L * 0.1, 0);
+      ctx.bezierCurveTo(L * 0.22, -Wd * 1.15, L * 0.68, -Wd * 0.95, L, 0);
+      ctx.bezierCurveTo(L * 0.68, Wd * 0.95, L * 0.22, Wd * 1.15, L * 0.1, 0);
       ctx.fill();
+      ctx.strokeStyle = hsl(f.hue, 45, 52, 0.6);
+      ctx.lineWidth = Math.max(0.6, 0.6 * sc);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(L * 0.9, 0);
+      ctx.stroke();
+      ctx.restore();
       ctx.globalAlpha = 1;
       return true;
     });
@@ -2753,7 +5566,14 @@ class Garden {
         s = sc * lerp(1, 0.55, d) * (R === 1 ? 1.1 : 1),
         off = ((perRow - rowLength) * pw) / 2;
       for (let i = 0; i < rowLength; i++) {
-        this.drawPatch(days[start + i], mx + off + (i + 0.5) * pw, y, pw, s, r === 0);
+        this.drawPatch(
+          days[start + i],
+          mx + off + (i + 0.5) * pw,
+          y,
+          pw,
+          s,
+          r === 0,
+        );
       }
     }
   }
@@ -2924,33 +5744,169 @@ class Garden {
   }
 
   /* ---------- glow / critters (drawn after lighting tint) ---------- */
+  /** A butterfly seen from above: forewings + hindwings, veins, margin spots, body with antennae. */
+  drawButterfly(x, y, u, hue, flap, ang, kind) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.scale(u, u);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const dark = hsl(hue, 35, 14),
+      main = kind === 0 ? hsl(hue, 30, 20) : hsl(hue, 82, kind === 1 ? 55 : 60),
+      accent = kind === 0 ? hsl(hue, 85, 62) : hsl(hue + 14, 90, 74);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side * flap, 1);
+      const fore = () => {
+        ctx.beginPath();
+        ctx.moveTo(0.4, -1.2);
+        ctx.bezierCurveTo(3, -9.5, 9.5, -12, 12.5, -8.5);
+        ctx.bezierCurveTo(13.5, -6, 11, -2.5, 6, -0.6);
+        ctx.lineTo(0.4, 0.4);
+        ctx.closePath();
+      };
+      const hind = () => {
+        ctx.beginPath();
+        ctx.moveTo(0.4, 0.2);
+        ctx.bezierCurveTo(6, -0.8, 11, 2.5, 9.5, 7);
+        ctx.bezierCurveTo(8.8, 9.6, 6.6, 11, 4.8, 10.2);
+        if (kind === 0) ctx.lineTo(4.2, 13.4); // swallow-tail
+        ctx.bezierCurveTo(2.2, 8.2, 0.7, 4.4, 0.4, 1.2);
+        ctx.closePath();
+      };
+      [fore, hind].forEach((shape, wi) => {
+        shape();
+        ctx.fillStyle = main;
+        ctx.fill();
+        // lighter inner glow of the wing
+        ctx.save();
+        shape();
+        ctx.clip();
+        ctx.fillStyle = kind === 0 ? accent : hsl(hue, 90, 72, 0.55);
+        ctx.beginPath();
+        ctx.ellipse(
+          wi ? 6 : 6.2,
+          wi ? 4.6 : -4.6,
+          kind === 0 ? 3.2 : 4.8,
+          2.6,
+          wi ? 0.6 : -0.5,
+          0,
+          6.3,
+        );
+        ctx.fill();
+        // dark outer margin
+        shape();
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = kind === 2 ? 2.6 : 2;
+        ctx.stroke();
+        ctx.restore();
+        shape();
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      });
+      // veins
+      ctx.strokeStyle = hsl(hue, 40, 16, 0.5);
+      ctx.lineWidth = 0.45;
+      ctx.beginPath();
+      [
+        [11.5, -8.3],
+        [12.3, -6],
+        [10.8, -3.6],
+        [8, -1.8],
+      ].forEach(([vx, vy]) => {
+        ctx.moveTo(0.6, -0.5);
+        ctx.quadraticCurveTo(vx * 0.5, vy * 0.6, vx, vy);
+      });
+      [
+        [9, 3],
+        [8, 6.6],
+        [5.2, 9],
+      ].forEach(([vx, vy]) => {
+        ctx.moveTo(0.6, 0.6);
+        ctx.quadraticCurveTo(vx * 0.5, vy * 0.45, vx, vy);
+      });
+      ctx.stroke();
+      // pale spots along the margin
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      [
+        [11.6, -7.2, 0.6],
+        [12.2, -5, 0.55],
+        [10.4, -3.1, 0.5],
+        [8.8, 3.7, 0.5],
+        [7.9, 6.8, 0.5],
+        [5.6, 9, 0.45],
+      ].forEach(([sx, sy, r]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, 6.3);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+    // body, head, antennae
+    ctx.fillStyle = "#2b2321";
+    ctx.beginPath();
+    ctx.ellipse(0, 0.2, 0.95, 2.4, 0, 0, 6.3);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 0.7, 3.4, 0, 0, 6.3);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -2.6, 0.95, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.18)";
+    ctx.lineWidth = 0.3;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.moveTo(-0.6, 2.4 + k * 1.6);
+      ctx.lineTo(0.6, 2.4 + k * 1.6);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#2b2321";
+    ctx.lineWidth = 0.35;
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sd * 0.4, -3.3);
+      ctx.quadraticCurveTo(sd * 1.4, -6.6, sd * 3.2, -8);
+      ctx.stroke();
+      ctx.fillStyle = "#2b2321";
+      ctx.beginPath();
+      ctx.arc(sd * 3.2, -8, 0.5, 0, 6.3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawGlow(sky) {
     const { ctx, w, h, sc, t } = this,
       night = clamp((0.72 - sky.amb) / 0.4),
       day = clamp((sky.amb - 0.6) / 0.3);
     // butterflies (clean digital life)
-    const nB = Math.round(this.lush * 7);
+    const nB = clamp(
+      Math.round(this.lush * SCENE.butterflyMax),
+      SCENE.butterflyMin,
+      SCENE.butterflyMax,
+    );
     if (day > 0.05)
       for (let i = 0; i < nB; i++) {
         const b = this.butterflies[i],
-          x =
-            b.cx * w +
-            Math.sin(t * 0.5 + b.p) * w * 0.1 +
-            Math.sin(t * 1.3 + b.p) * 18,
-          y =
-            b.cy * h +
-            Math.cos(t * 0.8 + b.p) * 18 +
-            Math.sin(t * 2.2 + b.p) * 5;
-        const f = Math.abs(Math.sin(t * 9 + b.p)) * 6 * sc + 1;
+          wx = Math.sin(t * 0.5 + b.p) * w * 0.1 + Math.sin(t * 1.3 + b.p) * 18,
+          wy = Math.cos(t * 0.8 + b.p) * 18 + Math.sin(t * 2.2 + b.p) * 5,
+          x = b.cx * w + wx,
+          y = b.cy * h + wy,
+          // heading follows the direction of travel
+          vx =
+            Math.cos(t * 0.5 + b.p) * 0.5 * w * 0.1 +
+            Math.cos(t * 1.3 + b.p) * 1.3 * 18,
+          vy =
+            -Math.sin(t * 0.8 + b.p) * 0.8 * 18 +
+            Math.cos(t * 2.2 + b.p) * 2.2 * 5,
+          ang = Math.atan2(vx, -vy),
+          flap = 0.2 + 0.8 * Math.abs(Math.sin(t * 9 + b.p));
         ctx.globalAlpha = day;
-        ctx.fillStyle = hsl(b.hue, 80, 62);
-        ell(ctx, x - f * 0.7, y - 2 * sc, f, 4.5 * sc, -0.4);
-        ctx.fill();
-        ell(ctx, x + f * 0.7, y - 2 * sc, f, 4.5 * sc, 0.4);
-        ctx.fill();
-        ctx.fillStyle = "#333";
-        ell(ctx, x, y, 0.9 * sc, 3 * sc);
-        ctx.fill();
+        this.drawButterfly(x, y, sc * 0.85, b.hue, flap, ang, i % 3);
         ctx.globalAlpha = 1;
       }
     if (night < 0.05) return;
@@ -2968,6 +5924,14 @@ class Garden {
       ell(ctx, x, y, 2.2 * sc, 2.6 * sc);
       ctx.fill();
     }
+    // ঘরের জানালা/দরজায় রাতের আলো
+    (this.windowGlows || []).forEach((g) => {
+      const gr = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r);
+      gr.addColorStop(0, `rgba(255,214,120,${0.8 * night})`);
+      gr.addColorStop(1, "rgba(255,170,60,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(g.x - g.r, g.y - g.r, g.r * 2, g.r * 2);
+    });
     // শেয়াল ও গন্ধগোকুলের জ্বলজ্বলে চোখ
     this.eyeGlows.forEach((e) => {
       const a = night * e.a,
@@ -2981,15 +5945,88 @@ class Garden {
       ell(ctx, e.x, e.y, 1.1 * e.r, 0.9 * e.r);
       ctx.fill();
     });
+    // জোনাকি: ছোট্ট কালচে শরীর, স্বচ্ছ ডানা, লেজের দিকের জ্বলজ্বলে অংশ ও নরম আভা
     this.fireflies.forEach((f) => {
-      const x = f.x * w + Math.sin(t * 0.4 * f.s + f.p) * 40,
-        y = h * (0.5 + f.y * 0.42) + Math.cos(t * 0.5 * f.s + f.p) * 20,
-        a = (0.35 + 0.65 * Math.pow(Math.sin(t * 2 * f.s + f.p), 2)) * night;
-      ctx.fillStyle = `rgba(255,240,150,${a * 0.25})`;
-      ell(ctx, x, y, 7 * sc, 7 * sc);
+      const ph1 = t * 0.4 * f.s + f.p,
+        ph2 = t * 0.5 * f.s + f.p;
+      const x = f.x * w + Math.sin(ph1) * 40,
+        y =
+          h * (0.5 + f.y * 0.42) +
+          Math.cos(ph2) * 20 +
+          Math.sin(t * 3.1 + f.p * 2) * 1.2 * sc;
+      const ang = Math.atan2(
+        -Math.sin(ph2) * 0.5 * f.s * 20,
+        Math.cos(ph1) * 0.4 * f.s * 40,
+      );
+      const a =
+        (0.35 + 0.65 * Math.pow(Math.sin(t * 2 * f.s + f.p), 2)) * night;
+      const k = sc * (0.85 + 0.35 * f.s);
+      const gx = x - Math.cos(ang) * 1.9 * k,
+        gy = y - Math.sin(ang) * 1.9 * k;
+      // আভা
+      const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, 9 * sc);
+      gr.addColorStop(0, `rgba(235,255,140,${a * 0.55})`);
+      gr.addColorStop(0.35, `rgba(210,255,120,${a * 0.22})`);
+      gr.addColorStop(1, "rgba(200,255,120,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(gx - 9 * sc, gy - 9 * sc, 18 * sc, 18 * sc);
+      // শরীর (আলোর মোড বন্ধ করে সাধারণ রঙে)
+      ctx.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      if (Math.abs(ang) > Math.PI / 2) ctx.scale(1, -1); // বাঁয়ে গেলেও ডানা উপরে থাকে
+      const fl = Math.sin(t * 42 + f.p);
+      ctx.fillStyle = `rgba(210,225,245,${0.28 * night})`;
+      ctx.save();
+      ctx.translate(0.3 * k, -0.5 * k);
+      ctx.rotate(-0.7 - 0.55 * fl);
+      ell(ctx, -1.6 * k, 0, 1.9 * k, 0.55 * k);
       ctx.fill();
-      ctx.fillStyle = `rgba(255,248,190,${a})`;
-      ell(ctx, x, y, 1.8 * sc, 1.8 * sc);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(0.3 * k, -0.4 * k);
+      ctx.rotate(-0.4 + 0.35 * fl);
+      ell(ctx, -1.5 * k, 0, 1.7 * k, 0.45 * k);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = `rgba(30,24,18,${0.8 * night})`;
+      ctx.lineWidth = Math.max(0.4, 0.22 * k);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      [
+        [0.9, 0.3, 0.6, 1.2],
+        [0.3, 0.4, 0.1, 1.3],
+        [-0.4, 0.4, -0.8, 1.2],
+      ].forEach(([x0, y0, x1, y1]) => {
+        ctx.moveTo(x0 * k, y0 * k);
+        ctx.lineTo(x1 * k, y1 * k);
+      });
+      ctx.moveTo(1.9 * k, -0.1 * k);
+      ctx.lineTo(2.8 * k, -0.8 * k);
+      ctx.moveTo(1.9 * k, 0.05 * k);
+      ctx.lineTo(2.9 * k, -0.2 * k);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(34,27,20,${0.9 * night})`; // পাখার খোল
+      ell(ctx, -0.5 * k, 0, 1.6 * k, 0.62 * k);
+      ctx.fill();
+      ctx.fillStyle = `rgba(190,90,46,${0.85 * night})`; // বুকের ঢাল
+      ell(ctx, 1.05 * k, 0, 0.85 * k, 0.6 * k);
+      ctx.fill();
+      ctx.fillStyle = `rgba(20,16,12,${0.9 * night})`; // মাথা
+      ell(ctx, 1.75 * k, 0, 0.45 * k, 0.4 * k);
+      ctx.fill();
+      ctx.fillStyle = `rgba(120,110,60,${0.8 * night})`; // নিভে থাকা পেট
+      ell(ctx, -2.0 * k, 0.05 * k, 0.95 * k, 0.6 * k);
+      ctx.fill();
+      ctx.restore();
+      // জ্বলজ্বলে পেট
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = `rgba(245,255,170,${a})`;
+      ell(ctx, gx, gy, 1.0 * k, 0.62 * k, ang);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,220,${a})`;
+      ell(ctx, gx, gy, 0.45 * k, 0.3 * k, ang);
       ctx.fill();
     });
     this.fruitPts.forEach((f) => {
@@ -3011,6 +6048,132 @@ class Garden {
 /* ==========================================================================
    6. UI
    ========================================================================== */
+/* ==========================================================================
+   BIRD VISITS — timing & chances (decoration only, no effect on score/data)
+   Change only the numbers below.
+   ========================================================================== */
+const BIRD_EVENT = {
+  firstDelay: [1, 2], // seconds after the page opens before the first bird
+  gap: [2, 4], // seconds between one bird leaving and the next one coming
+  kingfisher: {
+    pCatch: 0.7, // dives and catches a fish
+    pEmpty: 0.15, // dives but comes up empty (the rest = just sits, then leaves)
+    pBack: 0.5, // chance to fly away the way it came (otherwise it flies on to the other side)
+    sit: [3.5, 5.5], // seconds sitting on the pole
+    aim: [1.0, 1.8], // seconds staring down at the water just before the dive
+    under: [0.6, 1.0], // seconds under water
+    pRight: 0.3, // chance to dive on the right side of the pole (boat side); otherwise the left
+    gapL: 26, // how far left of the pole it dives
+    gapR: 16, // how far right of the pole it dives (smaller: the boat is there)
+    tilt: -0.8, // body angle while perched (0 = flat, -1.5 = fully upright)
+    speed: 260, // flying speed (pixels per second at normal size)
+    size: 1, // 1 = normal, 1.2 = 20% bigger
+  },
+  pEgret: 0.45, // chance that a visitor is the egret (otherwise the kingfisher)
+  egret: {
+    pCross: 0.2, // just flies across the sky, does not land
+    pHunt: 0.8, // after landing: hunts (the rest walks a little and flies off)
+    pCatch: 0.65, // a hunt ends with a fish (otherwise empty)
+    pBack: 0.5, // chance to fly away the way it came
+    settle: [0.8, 1.4], // seconds standing still right after landing
+    stalk: [2.4, 4.2], // seconds waiting at the water with the neck lowered
+    under: [0.6, 1.0], // seconds the head stays under the water (hidden) after the strike
+    after: [1.4, 2.2], // seconds after the strike (or after walking) before taking off
+    walk: 36, // walking speed (pixels per second at normal size)
+    speed: 150, // flying speed (pixels per second at normal size)
+    size: 0.85, // 1 = normal, 1.2 = 20% bigger
+  },
+};
+// head/neck/body poses of the egret.
+//   x, y = head position (feet = 0,0)   L = neck length   sa = which way the lower neck bulges (S-curve)
+//   b = beak angle   by/bx = body height / forward shift   ba = body angle
+const EG_POSE = {
+  fly: { x: 14.5, y: -24.5, L: 14, sa: 1.9, b: 0.3, by: -22, bx: 0, ba: -0.04 },
+  land: { x: 13.5, y: -27, L: 15, sa: 1.9, b: 0.35, by: -22, bx: 0, ba: -0.5 },
+  stand: { x: 11, y: -44, L: 25, sa: 0, b: 0.1, by: -22, bx: 0, ba: -0.32 },
+  walk: { x: 13, y: -42, L: 24.5, sa: 0, b: 0.22, by: -22, bx: 0, ba: -0.3 },
+  stalk: { x: 22, y: -27, L: 21, sa: -2.4, b: 1.15, by: -19, bx: 2, ba: -0.1 },
+  strike: { x: 27.5, y: 5, L: 24, sa: -2.4, b: 1.3, by: -16.5, bx: 5, ba: 0.3 },
+  lift: { x: 16, y: -31, L: 24, sa: -1.2, b: 0.9, by: -20, bx: 1.5, ba: -0.18 },
+  up: { x: 11.5, y: -42, L: 25, sa: 0, b: 0.4, by: -22, bx: 0, ba: -0.32 },
+  toss: { x: 10, y: -43, L: 25, sa: 0, b: -0.7, by: -22, bx: 0, ba: -0.32 },
+};
+// A neck keeps its length: a bezier whose bulge is solved so that the curve is L long
+// (so a short chord = a deep S, a long chord = nearly straight). Returns points shoulder -> head.
+function egNeck(S, H, L, sa) {
+  let dx = H.x - S.x,
+    dy = H.y - S.y,
+    c = Math.hypot(dx, dy) || 0.001;
+  const maxC = L * 1.03;
+  if (c > maxC) {
+    dx *= maxC / c;
+    dy *= maxC / c;
+    c = maxC; // a neck cannot stretch: the head stays within reach
+  }
+  const hx = S.x + dx,
+    hy = S.y + dy,
+    ux = dx / c,
+    uy = dy / c;
+  let gx = Math.cos(sa),
+    gy = Math.sin(sa);
+  const d = gx * ux + gy * uy;
+  gx -= d * ux;
+  gy -= d * uy;
+  const gl = Math.hypot(gx, gy);
+  if (gl < 0.05) {
+    gx = -uy;
+    gy = ux;
+  } else {
+    gx /= gl;
+    gy /= gl;
+  }
+  const build = (a) => [
+    S.x,
+    S.y,
+    S.x + ux * c * 0.33 + gx * a,
+    S.y + uy * c * 0.33 + gy * a,
+    hx - ux * c * 0.33 - gx * a * 0.8,
+    hy - uy * c * 0.33 - gy * a * 0.8,
+    hx,
+    hy,
+  ];
+  const sample = (B, n) => {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n,
+        m = 1 - u,
+        k0 = m * m * m,
+        k1 = 3 * m * m * u,
+        k2 = 3 * m * u * u,
+        k3 = u * u * u;
+      out.push({
+        x: k0 * B[0] + k1 * B[2] + k2 * B[4] + k3 * B[6],
+        y: k0 * B[1] + k1 * B[3] + k2 * B[5] + k3 * B[7],
+      });
+    }
+    return out;
+  };
+  const len = (pts) => {
+    let s = 0;
+    for (let i = 1; i < pts.length; i++)
+      s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    return s;
+  };
+  let a = 0;
+  if (L > c * 1.01) {
+    let lo = 0,
+      hi = L;
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      if (len(sample(build(mid), 16)) < L) lo = mid;
+      else hi = mid;
+    }
+    a = (lo + hi) / 2;
+  }
+  return sample(build(a), 18);
+}
+const birdRand = ([a, b]) => a + Math.random() * (b - a);
+
 const app = {
   adapter: null,
   days: {},
@@ -3126,7 +6289,8 @@ function syncGardenFullscreenUI() {
   const active = !!document.fullscreenElement || gardenFallbackFullscreen;
   gardenFullscreenBtn?.setAttribute("aria-pressed", String(active));
   gardenFullscreenBtn?.setAttribute(
-    "aria-label", active ? "Exit garden fullscreen" : "Enter garden fullscreen",
+    "aria-label",
+    active ? "Exit garden fullscreen" : "Enter garden fullscreen",
   );
   $("#gardenFullscreenIcon").textContent = active ? "⤢" : "⛶";
   $("#gardenFullscreenLabel").textContent = active ? "Exit" : "Fullscreen";
@@ -3145,7 +6309,11 @@ async function enterGardenFullscreen() {
     // Orientation locking is supported only by some browsers/devices and usually
     // requires an active fullscreen session. Failure is intentionally non-fatal.
     if (matchMedia("(pointer: coarse)").matches && screen.orientation?.lock) {
-      try { await screen.orientation.lock("landscape"); } catch (_) { /* browser/device does not allow it */ }
+      try {
+        await screen.orientation.lock("landscape");
+      } catch (_) {
+        /* browser/device does not allow it */
+      }
     }
   } catch (error) {
     // Some mobile browsers do not support element fullscreen. Use an in-page
@@ -3164,19 +6332,32 @@ async function exitGardenFullscreen() {
     document.body.classList.remove("garden-fullscreen-fallback");
   }
   if (document.fullscreenElement) {
-    try { await document.exitFullscreen(); } catch (_) { /* already exited */ }
+    try {
+      await document.exitFullscreen();
+    } catch (_) {
+      /* already exited */
+    }
   }
-  try { screen.orientation?.unlock?.(); } catch (_) { /* optional API */ }
+  try {
+    screen.orientation?.unlock?.();
+  } catch (_) {
+    /* optional API */
+  }
   syncGardenFullscreenUI();
   requestAnimationFrame(() => garden?.resize());
 }
 gardenFullscreenBtn?.addEventListener("click", () => {
-  if (document.fullscreenElement || gardenFallbackFullscreen) exitGardenFullscreen();
+  if (document.fullscreenElement || gardenFallbackFullscreen)
+    exitGardenFullscreen();
   else enterGardenFullscreen();
 });
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement && !gardenFallbackFullscreen) {
-    try { screen.orientation?.unlock?.(); } catch (_) { /* optional API */ }
+    try {
+      screen.orientation?.unlock?.();
+    } catch (_) {
+      /* optional API */
+    }
   }
   syncGardenFullscreenUI();
 });
