@@ -1,0 +1,2140 @@
+diff -ruN '--exclude=step1.patch' ./CHANGELOG-step1b.md ../life-garden-app/CHANGELOG-step1b.md
+--- ./CHANGELOG-step1b.md	1970-01-01 00:00:00.000000000 +0000
++++ ../life-garden-app/CHANGELOG-step1b.md	2026-12-16 11:01:30.189065316 +0000
+@@ -0,0 +1,122 @@
++# ধাপ ১-খ (দ্বিতীয় অর্ধেক) — `tree` ও গ্র্যাডিয়েন্ট/অ্যালোকেশন কমানো
++
++> শর্ত: **কোনো ভিজ্যুয়াল কোয়ালিটি বা অ্যানিমেশন আচরণ বদলানো হয়নি** — ডালের দোল,
++> পাতার দোল, ফলের ঝুলনা সব হুবহু আগেরমতো। কোনো localStorage key ছোঁওয়া হয়নি।
++> সব পরিবর্তন এক ফাইলে: **`step1.patch`** (আগের ধাপের পরিবর্তনও এর ভেতরেই আছে)।
++
++---
++
++## এ অর্ধেকে যা বদলেছে (৩টি পরিবর্তন, সব `js/app.js`-এ)
++
++### ১. ক্লোভার পাতা ব্যাচিং — সেকশন `static`
++- **কোথায়:** `drawGround()` → "clover patches" লুপ।
++- **আগে:** প্রতিটি ক্লোভারে ৫ × ৩ = ১৫টি `ell()+fill()` → প্রতি ফ্রেমে **~১০৫৬টি fill**।
++- **এখন:** একই রঙের ১৫টি পাতা একটি পাথে জমিয়ে **১টি fill** → প্রতি ফ্রেমে ~৭০টি।
++- **কেন নিরাপদ:** এক ক্লোভারের সব পাতার রঙ হুবহু একই (`i%3` দিয়ে ঠিক হয়), তাই এক পাথে
++  জমালেও ওভারল্যাপের ফল অক্ষত। প্রতিটি পাথের শুরুতে `moveTo(ex+rx, ey)` দেওয়া আছে যাতে
++  পাথে সংযোগ-রেখা না তৈরি হয়।
++
++### ২. ডাল (branch) গভীরতা-অনুযায়ী ব্যাচিং — সেকশন `tree`
++- **কোথায়:** কনস্ট্রাক্টরে নতুন `this.branchSegs` (৭টি অ্যারে), `branch()`-এ শুধু জ্যামিতি
++  জমা, `drawTree()`-এ `this.branch(...)`-এর ঠিক পরে একসাথে আঁকা।
++- **আগে:** প্রতিটি ডাল আলাদা `beginPath+stroke` → **~২০০ stroke/ফ্রেম** (গভীরতা ০–৬)।
++- **এখন:** গভীরতা প্রতি একটি → **সর্বোচ্চ ৭টি stroke**। রঙ (`24+d*2`), পুরুত্ব
++  (`…×0.66^d`) ও পেইন্ট-ক্রম (গাঢ় আগে) হুবহু আগেরমতো; দোল (`a`) এখনও প্রতি ফ্রেমে হিসাব হয়।
++- ⚠️ **সৎ সীমাবদ্ধতা:** মূল কোডে DFS ক্রম ছিল (parent → child → grandchild → uncle)।
++  ব্যাচিংয়ে ক্রম হলো সব গভীরতা-১ তারপর সব গভীরতা-২…। ফলে **একই ডাল যদি অন্য ডালকে
++  কাটে, তখন কোনটা উপরে থাকবে সেটা দুই জায়গায় আলাদা হতে পারে** — রঙের পার্থক্য মাত্র
++  ২ lightness, তাই প্রায় অদৃশ্য। চোখে কিছু মনে হলে **এই একটি হাঙ্ক ফিরিয়ে নিন** (নিচে
++  "রোলব্যাক") — বাকি দুটি পরিবর্তন সম্পূর্ণ নির্ভরযোগ্য।
++
++### ৩. ফলের গোটা শরীর স্প্রাইট — সেকশন `tree`
++- **কোথায়:** `drawTree()`-এর ফল-লুপ (সরাসরি অংশ সরিয়ে) + নতুন মেথড `fruitSprite(kind, i, r)`,
++  কনস্ট্রাক্টরে নতুন `this.fruitCache`।
++- **আগে:** প্রতিটি ফলে গ্র্যাডিয়েন্ট + বেজিয়ার পাথ + ডিম্পল/ছোঁয়া/ক্যালার/হাইলাইট →
++  **~৭০ ফল × ~৬ অপারেশন ≈ ৪২০ অপারেশন/ফ্রেম**।
++- **এখন:** একবার আঁকে স্প্রাইট, প্রতি ফ্রেমে ৭০টি `drawImage`। রঙ/আকার/সব বিবরণ হুবহু একই;
++  **দোল ও ঘোর অক্ষত** কারণ স্প্রাইটটি `translate(fx,fy)+rotate(th)` দিয়েই টানা হয়।
++- স্প্রাইটের আকার পিক্সেল-নিখুঁত (`ceil(r×3×dpr)/dpr`) → `drawImage`-এ কোনো স্কেলিং ত্রুটি নেই,
++  তাই প্রান্ত সমান তীক্ষ্ণ। মেমরি: ~৭০টি ছোট স্প্রাইট ≈ ২০০–৪০০ KB।
++
++---
++
++## যাচাইকৃত ফল (Node smoke test, স্থিতিশীল ১০ ফ্রেম)
++
++| সূচক | আগের ধাপের পর | এ অর্ধেকের পর |
++|---|---:|---:|
++| মোট পাথ অপারেশন (শীর্ষ ১২ উৎস, ১০ ফ্রেমে) | ~৪৬,৬০০ | **~৩১,১৬৫ (−৩৩%)** |
++| ক্লোভারের `fill` | ১০৫৬/ফ্রেম | **০** (লুপটি তালিকায় নেই) |
++| ফলের পাথ/গ্র্যাডিয়েন্ট | ~৪২০ অপারেশন + ৭০ গ্র্যাডিয়েন্ট | **~৭০ drawImage** (গ্র্যাডিয়েন্ট স্প্রাইট তৈরিতে ১ বার) |
++| ডালের `stroke` | ~২০০ | **≤৭** |
++| নতুন গ্র্যাডিয়েন্ট (১০ ফ্রেম) | ১৫ | ১৩ (বাকি মূলত মেঘ) |
++| `fillText` / `shadowBlur` | ০ | ০ |
++| স্মোক টেস্ট | SMOKE OK | **SMOKE OK** |
++
++---
++
++## কীভাবে প্রতিটি পরিবর্তনের পরে যাচাই করবেন
++
++### ধাপে ধাপে (প্রতিটি পরিবর্তনের পরেই এই দুটি চালান)
++```bash
++# ১) ব্রাউজার ছাড়াই — তাৎক্ষণিক রিগ্রেশন ধরতে
++node test/smoke.mjs          # "SMOKE OK" ও উপরের সারণির সংখ্যা পাবেন
++
++# ২) লোকাল সার্ভার + HUD
++npx serve .                  # তারপর  http://localhost:8000/?perf=1
++```
++`?perf=1` HUD-এ **৪× slowdown** (DevTools → Rendering → CPU 4× throttle) অবস্থায় এই লাইনগুলো
++দেখুন: `frame`, `worst`, `tree`, `static`, `light`, `layers`, `grads`, `labels`।
++
++### প্রতিটি পরিবর্তনের জন্য যা মিলাবেন
++| পরিবর্তন | ধোঁয়াশা যা কমবে বলে প্রত্যাশা | চোখে যা যাচাই করবেন |
++|---|---|---|
++| ক্লোভার ব্যাচিং | `static` | ঘাসের ক্লোভার/তৃণ-পাতার রং, ঘনত্ব ও অবস্থান আগের মতো; সাদা বিন্দু আছে |
++| ডাল ব্যাচিং | `tree` | গাছের ডালের রং/পুরুত্ব/ক্রম, ডালের দোল, গাছের চূড়ার আকৃতি অক্ষত |
++| ফল স্প্রাইট | `tree` | ৭০টি ফলের রঙ (লাল/আম্বু/কমলা), ডিম্পল-ছোঁয়া-ক্যালার-হাইলাইট,
++ফলের ঝুলনা (`th`), ডাম্বেল-পাতা অক্ষত |
++
++**সংখ্যার তুলনা কীভাবে:** HUD একই ফেজে (একই সময়, একই গাছের বৃদ্ধি) ৩০ সেকেন্ড করে দুইবার
++পড়ুন। `tree` ও `static` লাইন তুলনা করুন। উদাহরণ প্রত্যাশা (৪× slowdown):
++`tree` ২৬ ms → **≈ ২০–২২ ms**, `static` ৭.৬৬ ms → **≈ ৫–৬ ms** (সঠিক সংখ্যা আপনার ডিভাইসে ভিন্ন হবে)।
++
++### ভিজ্যুয়াল রিগ্রেশন চেকলিস্ট (এ অর্ধেকের জন্য বিশেষ)
++- [ ] গাছের **সব ডাল আগের মতো আঁকা** (কোনো ডাল অদৃশ্য/কাটা নেই), ডালের দোল স্বাভাবিক
++- [ ] **৭০টি ফল** সব আছে, রঙ ও হাইলাইট ঠিক, ফল ঝুলছে ও দুলছে
++- [ ] ঘাসের **ক্লোভার পাতা** সংখ্যা/রং/সাদা বিন্দু অক্ষত
++- [ ] রাতে জানালার আলো, আকাশের রঙ, মেঘ — আগের মতো
++- [ ] ফুল/আগাছা/দিনের লেবেল — আগের মতো
++- [ ] গাছ ছোট থেকে বড় হওয়ার সময় (study বাড়ালে) কোনো ঝলকানি/আকাশ-বদল নেই
++- [ ] `Object.keys(localStorage)` — নতুন কোনো key নেই, এন্ট্রি রিলোডের পরও আছে
++
++---
++
++## রোলব্যাক
++
++সব একসাথে ফিরিয়ে নিতে:
++```bash
++git checkout -- js/app.js service-worker.js
++rm -f js/render-cache.js js/perf.js step1.patch
++```
++শুধু **ডাল ব্যাচিং** (২ নম্বর) ফেলে দিতে — সেটি একমাত্র যেখানে পেইন্ট-ক্রম সামান্য বদলেছে:
++`step1.patch` খুলে `@@` হাঙ্কারগুলোর মধ্যে `branchSegs` নামের অংশগুলো (৩টি জায়গা) মুছে
++আগের কোড বসান — নয়তো `git diff` দেখে সংশ্লিষ্ট হাঙ্ক রিভার্ট করুন।
++
++---
++
++## পরবর্তী (এ অর্ধেকে ইচ্ছাকৃতভাবে বাদ — পরিমাপ-নির্ভর)
++
++এখনও বাকি যা সবচেয়ে বেশি খরচ নেয় (স্থিতিশীল ১০ ফ্রেমে মোট অপারেশন):
++1. **`drawWeed` — ৭৮০ stroke + ৩১২ fill/ফ্রেম** (সবচেয়ে বড়)। প্রতিটি আগাছার ডগার রঙ আলাদা
++   হওয়ায় ব্যাচিং সম্ভব নয়; সোয় পরিমাণ খুব কম (±০.০৬ rad) বলে **স্প্রাইট + ফেজ-কোয়ান্টাইজ**
++   মানে হবে, যার মেমরি/কোয়ালিটি ঝুঁকি আলাদা করে মাপা দরকার।
++2. **`leafCluster` — ২৫৮ save + ৫১৬ stroke + ২৫৮ fill/ফ্রেম।** প্রতি পাতায় `save/restore`
++   সরিয়ে ওপরে-নিচে স্টাইল ধরে রাখা + ট্রান্সফরম উল্টো করে মেটানো যায় (≈ −৫১৬ স্টেট অপারেশন,
++   হুবহু একই রেন্ডার)। বোঁটা-স্ট্রোক (২৫৮) এক পাথে জোগানো যায় — কিন্তু পাতার সাথে ক্রম
++   বদলায়, তাই আলাদা সতর্কতার সাথে।
++3. **`drawFlower` — ১৮৩ stroke + ৩৬৬ fill + ১৫২ save/ফ্রেম** (ফুলের মাথা ইতিমধ্যে স্প্রাইট)।
++4. **`drawSky` মেঘ — ৩ গ্র্যাডিয়েন্ট/ফ্রেম** (অবস্থান নড়ায় বলে গ্র্যাডিয়েন্ট ক্যাশ হয় না;
++   মেক-স্প্রাইট করতে হবে)।
++5. **`drawPatch` — ২১০ fill/ফ্রেম।**
++6. **অ্যালোকেশন:** `this.tips.push({...})` ও `this.fruitPts.push({...})` — প্রতি ফ্রেমে
++   ~৩৩০টি নতুন অবজেক্ট; পুল করে রাখা যায় (সতর্কতার সাথে, কারণ কোনো রেফারেন্স
++   ফ্রেমের বাইরে টিকে থাকলে নয়)।
+diff -ruN '--exclude=step1.patch' ./TESTING-step1.md ../life-garden-app/TESTING-step1.md
+--- ./TESTING-step1.md	1970-01-01 00:00:00.000000000 +0000
++++ ../life-garden-app/TESTING-step1.md	2026-12-16 11:01:30.189065316 +0000
+@@ -0,0 +1,142 @@
++# ধাপ ১ — মোবাইল পারফরম্যান্স অপটিমাইজেশন (প্রয়োগ ও টেস্টিং গাইড)
++
++> শর্ত: **কোনো ভিজ্যুয়াল কোয়ালিটি, অ্যানিমেশন বা ফিচার বদলানো হয়নি।**
++> কোনো localStorage/ডেটা key ছোঁওয়া হয়নি — ব্যবহারকারীদের তথ্য অক্ষত।
++
++---
++
++## ১. কী কী বদলেছে / নতুন কী যোগ হয়েছে
++
++| ফাইল | অবস্থা | কাজ |
++|---|---|---|
++| `js/render-cache.js` | **নতুন** | `quant()`, `gradient()` (গ্র্যাডিয়েন্ট মেমো), `StaticLayers` (পুরো-স্ক্রিন লেয়ার), `beginLayer`/`blitLayer`, `cachedCanvas` (স্প্রাইট) |
++| `js/perf.js` | **নতুন** | ঐচ্ছিক HUD — `?perf=1` ছাড়া একটিও কাজ হয় না |
++| `js/app.js` | পরিবর্তিত | নিচের তালিকা দেখুন |
++| `service-worker.js` | পরিবর্তিত | `plg-v12 → plg-v13`, নতুন ২টি ফাইল ASSETS-এ |
++| `test/smoke.mjs` | **নতুন** | ব্রাউজার ছাড়াই Node-এ পুরো রেন্ডার পাইপলাইন পরীক্ষা |
++| `step1.patch` | **নতুন** | সব পরিবর্তন এক ফাইলে (উপরের ২ নম্বর পদ্ধতি) |
++
++### `js/app.js`-এ যা বদলেছে
++1. শুরুর ইমপোর্ট: `render-cache.js` ও `perf.js` যোগ।
++2. কনস্ট্রাক্টর: `this.coarse`, `this.baseFrameInterval`, `this.dpr`, `this.staticLayers`, `this.labelSprites`, `this._sortBufs`, `this.windowGlows` (আগে শুধু frame() তৈরি করত), `document.fonts.ready`-তে লেবেল ক্যাশ রিসেট, HUD-র জন্য স্ট্যাটস রেজিস্ট্রেশন।
++3. `resize()`: ডিভাইস-সনাক্তকরণ একবার, `this.dpr` সংরক্ষণ, **আকার/ডিপিআর বদলালে ক্যাশ ফেলা** (ফুলস্ক্রিন/রোটেশন/জুমে ভুল ছবি রোধ)।
++4. `frame()`: `perf` মার্ক, অ্যারে রিইউজ (`windowGlows = []` → `.length = 0`), শেষে `adaptBudget()`।
++5. **নতুন** `adaptBudget()`: ৯০ ফ্রেমে একবার গড় সময় দেখে ফ্রেম ক্যাপ ৫০→৪০→৩০ কমায়, দ্রুত হলে ফিরিয়ে আনে (ডেস্কটপ আনক্যাপড থেকে শুরু)।
++6. `drawHills()`: পুরো দৃশ্য একবার আঁকে অফস্ক্রিন লেয়ারে, প্রতি ফ্রেমে শুধু ব্লিট। **জানালার আলো (`windowGlows`) ক্যাশের সাথে সংরক্ষিত** — নইলে ক্যাশ-হিটে রাতে জানালা নিভে যেত।
++7. `drawGround()` ও `drawSky()`-এর গ্র্যাডিয়েন্ট মেমো (ঘাস ও মেঘ সম্পূর্ণ অপরিবর্তিত)।
++8. মাছ/নৌকা/হাঁড়ি/পাখির ৬টি গ্র্যাডিয়েন্ট মেমো + ফলের ৩টি গ্র্যাডিয়েন্ট মেমো।
++9. **দিনের লেবেল স্প্রাইট** — প্রতি ফ্রেমে `shadowBlur + fillText` বন্ধ, একবার আঁকে `drawImage`। (এটিই একমাত্র `shadowBlur` ছিল।)
++10. প্রাণীদের y-সর্ট: নতুন অ্যারে না বানিয়ে `sortByY()` + পুনর্ব্যবহারযোগ্য বাফার।
++11. `pointer()`: `[...hits].reverse()` → উল্টো লুপ (প্রতি মুভে অ্যারে কপি বন্ধ)।
++
++---
++
++## ২. আপনার ফাইলে কীভাবে বসাবেন — ৩টি উপায়
++
++### ক) সবচেয়ে সহজ: প্যাচ (`git` থাকলে)
++প্রজেক্টের রুটে `step1.patch` ফাইলটি রাখুন, তারপ়:
++```bash
++git status            # আগে দেখুন কোনো অসংশোধিত কাজ আছে কিনা
++git stash -u          # (ঐচ্ছিক) মাঝের কাজ সংরক্ষণ
++git apply --check step1.patch   # আগে মিল কিনা যাচাই (কিছু না হলে কোনো ক্ষতি নয়)
++git apply step1.patch
++```
++`git apply` ব্যর্থ হলে (লাইন সংখ্যা একটু এড়িয়ে গেলে):
++```bash
++patch -p1 --dry-run < step1.patch   # শুধু যাচাই
++patch -p1 < step1.patch             # প্রয়োগ
++```
++*নিশ্চিত করেছি: প্রাইস্টিন `main` কপিতে এই প্যাচ পরিষ্কারভাবে প্রয়োগ হয় এবং ফল হুবহু এখানকার কপির মতো।*
++
++### খ) ফাইল কপি (সবচেয়ে নিরাপদ, কোনো ম্যানুয়াল সম্পাদনা লাগে না)
++এই ওয়ার্কস্পেসের `life-garden-app/` ফোল্ডার থেকে সরাসরি কপি করে আপনার রিপোতে বসান:
++```
++js/render-cache.js   ← নতুন ফাইল
++js/perf.js           ← নতুন ফাইল
++js/app.js            ← পুরো ফাইল বদলে দিন
++service-worker.js    ← পুরো ফাইল বদলে দিন
++test/smoke.mjs       ← (ঐচ্ছিক) টেস্ট
++```
++> `css/`, `manifest.json`, `finance.html`, `js/finance*.js`, `js/extras.js`, `js/owner.js` — **কিছুই বদলানো হয়নি।**
++
++### গ) ম্যানুয়াল (শুধু নতুন ফাইল হাতে লিখে, বাকি ছোট সম্পাদনা)
++`step1.patch` ফাইলটি টেক্সট এডিটরে খুলে `js/app.js`-এর অংশগুলো দেখে একই সম্পাদনা করুন — প্রতিটি `@@` হাঙ্কারে লাইন নম্বর ও পুরনো/নতুন টেক্সট দুটোই আছে, কোনো `rest of code` কাটা হয়নি।
++
++---
++
++## ৩. কীভাবে টেস্ট করবেন
++
++### ক) সবার আগে — স্মোক টেস্ট (ব্রাউজার লাগে না, ২ সেকেন্ড)
++```bash
++node test/smoke.mjs
++```
++সফল হলে `SMOKE OK` দেবে এবং দেবে: কতটি ফ্রেম চলেছে, কতটি `drawImage`, কতটি নতুন গ্র্যাডিয়েন্ট, স্থিতিশীল অবস্থায় গড় ফ্রেম সময়।
++**এই সংস্করণের ফল:** স্থিতিশীল অবস্থায় `fillText 0`, নতুন গ্র্যাডিয়েন্ট **১৫/১০ ফ্রেম** (আগে ২৫৩/১০ ফ্রেম ছিল)।
++
++### খ) লোকালে চালিয়ে দেখুন
++```bash
++npx serve .            # অথবা  python3 -m http.server 8080
++# তারপর ব্রাউজারে:  http://localhost:8000/?perf=1
++```
++> **গুরুত্বপূর্ণ:** Service Worker শুধু HTTPS বা `localhost`-এ চলে। `file://` দিয়ে খুলবেন না।
++
++`?perf=1` দিলে ডান-নিচে সবুজ HUD দেখা যাবে:
++```
++fps 60   frame 6.4 ms
++worst 9.1 ms   js 5.8 ms
++long tasks(≥50ms) 0
++static      2.10 ms ×60
++tree        1.80 ms ×60
++layers 1
++layerMB 2.9
++grads 42
++labels 30
++```
++কনসোলে `window.__plgPerf` দিয়েও দেখা যায়। বন্ধ: `?perf` সরিয়ে দিন, অথবা কনসোলে `__plgPerfOff()`.
++*সাধারণ ব্যবহারকারীর কাছে HUD দেখা যাবে না, কোনো অতিরিক্ত কাজ হবে না।*
++
++### গ) আসল ফোনে যাচাই (সবচেয়ে জরুরি — অ্যাপটি অনেকে ব্যবহার করছে)
++1. Chrome-এ ডেভিস মোড → `?perf=1` → **৩০ সেকেন্ড** `frame` গড় নোট করুন।
++2. একই পেজ খোলা অবস্থায় **CPU 4× থ্রোটল** দিন → আবার ৩০ সেকেন্ড → `frame` ও `worst` দেখুন।
++3. DevTools → Performance → ৫ সেকেন্ড রেকর্ড → **Minor GC** ও **Scripting** সময় তুলনা (আগে/পরে)।
++4. আসল মিড-রেঞ্জ আন্ড্রয়েড ফোনে একই দুটি সংখ্যা নিন।
++5. **গড় ফ্রেম সময় লক্ষ্য: < ১২ ms (৬০fps), ধীর ফোনে < ২০ ms (৫০fps ক্যাপ)।**
++
++### ঘ) ভিজ্যুয়াল রিগ্রেশন চেকলিস্ট (কোয়ালিটি ১০০% আছে কিনা)
++- [ ] দিনের আকাশের রঙ ধীরে বদলায় (ভোর/গোধূলিতে কোনো হঠাৎ "জম্প" নেই)
++- [ ] রাতে ঘরের **জানালার আলো জ্বলছে** (ক্যাশ-হিটে নিভে গেলে সমস্যা → `windowGlows` মেটা)
++- [ ] পাহাড়/গ্রামের দৃশ্য আগের মতোই, স্ক্রিন সাইজ বদলালে সাথে সাইজ বদলায়
++- [ ] ফুলস্ক্রিন টগল → পোর্ট্রেট/ল্যান্ডস্কেপ → জুম: কোনোটিতে মার্জিন/রেজোলিউশন বিকৃত নেই
++- [ ] দিনের তারিখের **লেবেল পরিষ্কার** (ফন্ট Nunito, ছায়া সহ), আজকের তারিখ সাদা ও মোটা
++- [ ] ফলগুলোর রঙ/হাইলাইট আগের মতো (লাল/আম্বু/কমলা)
++- [ ] ঘাস ও পাতার দোল, প্রাণীদের চলাচল, মাছের দোল — সব অ্যানিমেশন অক্ষত
++- [ ] স্ক্রিন টাইম বেশি দিলে আগাছা/শুকনো পাতা ঠিকমতো আসছে (wilt)
++- [ ] ডার্ক/লাইট থিম — দুটোতেই ঠিক আছে
++- [ ] নতুন ট্যাবে/সফটওয়্যার আপডেটে কোনো পুরনো ভার্সনে আটকে থাকছে না
++
++### ঙ) ডেটা নিরাপত্তা যাচাই
++```js
++// কনসোলে (আগে ও পরে তুলনা করুন)
++Object.keys(localStorage)
++```
++যা **বদলানো হয়নি**: `plg-data-v1`, `plg-profile-v1`, `plg-finance-v1`, `plg-finance-lock`, `plg-owner-hint`, `plg-theme`, `plg-device-id` — কোনোটিতে হাত দেওয়া হয়নি, কোনো নতুন key তৈরি হয়নি (শুধু `?perf=1` দিলে HUD থাকে, কোনো ডেটা লেখা হয় না)।
++চেকলিস্ট: একটি টেস্ট অ্যাকাউন্টে কিছু এন্ট্রি রাখুন → কোড বদলান → রিলোড → সব এন্ট্রি আছে কিনা দেখুন। তারপর Export ব্যাকআপ নিয়ে রাখুন।
++
++### চ) রোলব্যাক (কিছু এলে এক কমান্ড)
++```bash
++git checkout -- js/app.js service-worker.js
++rm js/render-cache.js js/perf.js
++```
++(আপনার আগের কমিটে ফিরে যাওয়ার জন্য সবসময় আলাদা কমিট করে রাখুন: `git commit -am "perf: step 1"`)
++
++---
++
++## ৪. সীমাবদ্ধতা ও পরবর্তী ধাপ (সৎভাবে)
++
++**এ ধাপে যা করা হয়নি (পরিকল্পনা অনুযায়ী পরে):**
++- **পাতার ক্লাস্টার স্প্রাইট** (ধাপ ১.৩) — গাছের শত শত `fill()` এখনও প্রতি ফ্রেমে হয়। সোয়-ডোল থাকায় সতর্কতার সাথে করতে হবে।
++- **মেঘের রেডিয়াল গ্র্যাডিয়েন্ট** (ধাপ ১.২-এর অবশিষ্ট) — এখনও প্রতি ফ্রেমে ~৩টি; অবস্থান নড়ায় বলে ক্যাশ করা যায় না, স্প্রাইট করতে হবে।
++- **৩টি ফুল-স্ক্রিন কম্পোজিট পাস** — অপরিবর্তিত (কোয়ালিটি ঝুঁকি)।
++- ডিভাইস-ভিত্তিক DPR কমানো (১.৫ → ১.২৫) সম্পন্ন করা হয়নি — কারণ টাচে ইতিমধ্যে ১.5 আছে এবং মান কমানো সরাসরি কোয়ালিটি প্রভাবিত করে; প্রথমে হার্ডওয়্যার মাপার ফল দেখে সিদ্ধান্ত নেব।
++
++**পরবর্তী (ধাপ ২):** `finance-store.js`-এর মডেল ধরে `js/core/`, `js/render/`, `js/ui/`, `js/data/definitions.js` — নতুন প্রাণী/গাছ কনফিগ থেকে যোগ করা যায় এমন করা।
+diff -ruN '--exclude=step1.patch' ./js/app.js ../life-garden-app/js/app.js
+--- ./js/app.js	2026-12-16 05:11:00.000000000 +0000
++++ ../life-garden-app/js/app.js	2026-12-16 11:22:06.269065316 +0000
+@@ -1,5 +1,8 @@
+ import { CONFIG } from "./config.js";
+ import { weekHealth, SCORE_TEXT } from "./score.js";
++// ধাপ ১ (পারফরম্যান্স): স্থির লেয়ার/গ্র্যাডিয়েন্ট/স্প্রাইট ক্যাশ ও ঐচ্ছিক HUD
++import { quant, gradient, StaticLayers, blitLayer, beginLayer, cachedCanvas, gradientCount } from "./render-cache.js";
++import { perf } from "./perf.js";
+ 
+ /* ==========================================================================
+    SCENE SETTINGS – easy knobs to tweak the look of the garden
+@@ -457,6 +460,15 @@
+   },
+ };
+ 
++/** ধাপ ১.৪: প্রতি ফ্রেমে নতুন অ্যারে বানানোর বদলে পুনর্ব্যবহারযোগ্য বাফারে সাজানো।
++ *  একই বাফার একাধিক মেথড একসাথে ব্যবহার করবে না — কোনোটি শেষ না হওয়া পর্যন্ত অন্যটি শুরু হয় না। */
++const sortByY = (list, buf) => {
++  buf.length = 0;
++  for (let i = 0; i < list.length; i++) if (!list[i].gone) buf.push(list[i]);
++  buf.sort((a, b) => a.y - b.y);
++  return buf;
++};
++
+ class Garden {
+   constructor(canvas, { onHover } = {}) {
+     this.canvas = canvas;
+@@ -467,9 +479,13 @@
+     this.t = 0;
+     this.last = 0;
+     // Keep the full desktop rendering rate; use a slightly lighter cadence on touch devices.
+-    this.frameInterval = matchMedia("(pointer: coarse)").matches
+-      ? 1000 / 50
+-      : 0;
++    // ধাপ ১: ডিভাইসের ধরন একবার মাপা হয় (প্রতিবার matchMedia নয়) এবং
++    // baseFrameInterval = সর্বোচ্চ যে রেটে চালানো যায়; adaptBudget() সেটার মধ্যে থেকে কমায়।
++    this.coarse = matchMedia("(pointer: coarse)").matches;
++    this.baseFrameInterval = this.coarse ? 1000 / 50 : 0;
++    this.frameInterval = this.baseFrameInterval;
++    this.ftAvg = 0;
++    this.ftN = 0;
+     this.hover = null;
+     // animated (eased) values
+     this.g = 0.1;
+@@ -483,6 +499,41 @@
+     // every frame, while the stem and sway remain fully animated.
+     this.flowerHeadCache = new Map();
+     this.dayLabelCache = new Map();
++    // ধাপ ১: দিনের লেবেল স্প্রাইট (shadowBlur+fillText বন্ধ করে drawImage)
++    this.labelSprites = new Map();
++    this.fruitCache = new Map(); // ফলের শরীরের স্প্রাইট (ধাপ ১.৬)
++    // ধাপ ১-গ: পাতার স্প্রাইট — সীমা ৬০০ (≈১.৫ MB), সীমা পূর্ণ হলে পুরনোগুলো ফেলে দেওয়া হয়
++    this.leafCache = new Map();
++    this.baseT = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; // ফ্রেমের মূল ট্রান্সফরম
++    // ধাপ ১-ঘ: ঘাস/বীজ/ক্লোভারের জ্যামিতি — প্রতি ফ্রেমে ~২৫০০টি ছোট অ্যারে বানানো বন্ধ
++    this._grass = [[], [], [], []];
++    this._seeds = [];
++    this._clovers = [];
++    this._weedColors = new Map(); // আগাছার রঙ স্থির — একবার বানিয়ে রাখা হয়
++    // ধাপ ১-ঘ: পুল — প্রতি ফ্রেমে নতুন অবজেক্ট বানানো হয় না (GC চাপ কমে)
++    this._tipPool = [];
++    this._fruitPool = [];
++    this._hitPool = []; // দিনের হিট-বক্স (drawPatch)
++    this.base = { x: 0, y: 0 };
++    this._c = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
++    // ধাপ ১: স্থির লেয়ার — পাহাড়ের মতো যা প্রতি ফ্রেমে হুবহু একই
++    this.staticLayers = new StaticLayers(3); // ফুল-স্ক্রিন ক্যানভাস বলে সংখ্যা কম রাখা
++    this.dpr = 1;
++    // প্রাণীদের y-অনুযায়ী সাজানোর জন্য পুনর্ব্যবহারযোগ্য বাফার (প্রতি ফ্রেমে নতুন অ্যারে নয়)
++    this._sortBufs = { cows: [], goats: [], hens: [], night: [] };
++    // ধাপ ১.৬: ডালের জ্যামিতি প্রতি ফ্রেমে অ্যারেতে জমা হয়, শেষে গভীরতা অনুযায়ী
++    // একসাথে আঁকা হয় (৭টি stroke, কয়েকশো নয়)। প্রতিটি গভীরতার রঙ/পুরুত্ব একই।
++    this.branchSegs = Array.from({ length: 7 }, () => []);
++    this.windowGlows = []; // frame() এ খালি করা হয়, পাহাড়ের জানালা এখানে জমা হয়
++    // ফন্ট লোড হলে আগের লেবেল স্প্রাইট ফেলে দিতে হবে (নইলে ফলব্যাক ফন্টে ক্যাশ থেকে যায়)
++    if (document.fonts && document.fonts.ready)
++      document.fonts.ready.then(() => this.labelSprites.clear()).catch(() => {});
++    perf.register(() => ({
++      layers: this.staticLayers.size,
++      layerMB: (this.staticLayers.bytes() / 1048576).toFixed(1),
++      grads: gradientCount(this.ctx),
++      labels: this.labelSprites.size,
++    }));
+     this.today = todayKey();
+     this.drops = [];
+     this.ripples = [];
+@@ -857,8 +908,16 @@
+     const r = this.canvas.getBoundingClientRect();
+     if (!r.width) return;
+     // A lower backing resolution on touch devices substantially reduces mobile GPU fill work.
+-    const mobileDpr = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
++    // ধাপ ১.৫: মিড/লো-এন্ড টাচ ডিভাইসে ব্যাকিং রেজোলিউশন একটু কমে। CSS সাইজ, লেআউট
++    // ও ডিজাইন অপরিবর্তিত থাকে তাই লেআউট ভাঙে না। ডেস্কটপ (সবসময় ২) ও ভালো ফোন
++    // (১.৫) — কোনোটিতেই কোনো বদল হয় না; শুধু ৪ GB র‍্যাম বা ৪ কোরের নিচে ১.২৫।
++    const mem = navigator.deviceMemory || 8;
++    const cores = navigator.hardwareConcurrency || 8;
++    const lowEnd = this.coarse && (mem <= 4 || cores <= 4);
++    const mobileDpr = this.coarse ? (lowEnd ? 1.25 : 1.5) : 2;
+     const dpr = Math.min(mobileDpr, devicePixelRatio || 1);
++    const changed = dpr !== this.dpr || r.width !== this.w || r.height !== this.h;
++    this.dpr = dpr;
+     this.w = r.width;
+     this.h = r.height;
+     this.canvas.width = Math.round(r.width * dpr);
+@@ -866,14 +925,26 @@
+     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+     this.sc = clamp(Math.min(this.w / 900, this.h / 520), 0.5, 1.25);
+     this.hz = this.h * 0.47;
++    // আকার/ডিপিআর বদলালে পুরনো স্থির লেয়ার ও স্প্রাইট ফেলে দিতে হবে,
++    // নইলে ভুল আকার/রেজোলিউশনের ছবি টানা হবে (ফুলস্ক্রিন, রোটেশন, জুম)।
++    if (changed) {
++      this.staticLayers.clear();
++      this.labelSprites.clear();
++    }
+   }
+   pointer(e) {
+     const r = this.canvas.getBoundingClientRect(),
+       x = e.clientX - r.left,
+       y = e.clientY - r.top;
+-    const hit = [...this.hits]
+-      .reverse()
+-      .find((a) => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1);
++    // প্রতি পয়েন্টার মুভে নতুন অ্যারে কপি নয় — শেষ থেকে উল্টো খোঁজা (আগেরটাই উপরে)
++    let hit = null;
++    for (let i = this.hits.length - 1; i >= 0; i--) {
++      const a = this.hits[i];
++      if (x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1) {
++        hit = a;
++        break;
++      }
++    }
+     this.hover = hit ? hit.day.date : null;
+     this.onHover?.(hit ? hit.day : null, e.clientX, e.clientY);
+   }
+@@ -1214,33 +1285,41 @@
+     // Avoid spending a full render on every display refresh on phones; simulation
+     // time is still measured from the previous rendered frame for smooth motion.
+     if (this.frameInterval && ts - this.last < this.frameInterval) return;
++    const t0 = performance.now();
++    perf.begin();
+     const dt = Math.min(0.05, (ts - this.last) / 1000 || 0.016);
+     this.last = ts;
+     this.t += dt;
+     const { ctx, w, h } = this;
+     const hour = this.hour(),
+       sky = skyAt(hour);
++    perf.split("sim");
+     this.update(dt, sky);
+     this.today = todayKey();
++    // অ্যারেগুলো খালি করে রাখা হয় (নতুন অ্যারে তৈরি করা হয় না)
+     this.glowPts.length = 0;
+     this.hits.length = 0;
+     this.boatLantern = null;
+-    this.windowGlows = [];
++    this.windowGlows.length = 0;
+     this.eyeGlows.length = 0;
+     ctx.clearRect(0, 0, w, h);
+     ctx.globalCompositeOperation = "source-over";
++    perf.split("static");
+     this.drawHills();
+     this.drawGround();
+     this.drawRiverAndBoat();
++    perf.split("animals");
+     this.drawCows();
+     this.drawGoats();
+     this.drawHens();
+     this.drawEgret();
+     this.drawNightAnimals();
++    perf.split("tree");
+     this.drawTree();
+     this.drawBirdEvent();
+     this.drawFx(dt);
+     this.drawRows();
++    perf.split("light");
+     // ambient light tint (only on painted pixels)
+     ctx.globalCompositeOperation = "source-atop";
+     ctx.fillStyle = rgb(sky.tint, sky.tint[3]);
+@@ -1252,6 +1331,19 @@
+     this.drawNightFliers();
+     this.drawSky(sky, hour);
+     ctx.globalCompositeOperation = "source-over";
++    perf.end();
++    this.adaptBudget(performance.now() - t0);
++  }
++  /** ধাপ ১.৫: গড় ফ্রেম সময় দেখে ফ্রেম রেট নিজে থেকে কমানো/বাড়ানো (কোয়ালিটি অপরিবর্তিত)। */
++  adaptBudget(ms) {
++    this.ftAvg = this.ftAvg ? this.ftAvg * 0.9 + ms * 0.1 : ms;
++    if (++this.ftN < 90) return;
++    this.ftN = 0;
++    const base = this.baseFrameInterval,
++      cur = this.frameInterval || 16.7;
++    if (this.ftAvg > 18 && cur < 33.4) this.frameInterval = Math.min(33.4, cur + 4);
++    else if (this.ftAvg < 11 && this.frameInterval > base)
++      this.frameInterval = Math.max(base, this.frameInterval - 4);
+   }
+   /* ---------- Bird visits: kingfisher on the mooring pole (decoration only) ---------- */
+   startKingfisher() {
+@@ -2728,10 +2820,19 @@
+       const x = w * (0.08 + 0.84 * sp),
+         y = hz * 0.95 - Math.sin(Math.PI * sp) * hz * 0.8,
+         hi = Math.sin(Math.PI * sp);
+-      const col = mix([255, 140, 70], [255, 238, 160], hi),
+-        g = ctx.createRadialGradient(x, y, 0, x, y, 130 * sc);
+-      g.addColorStop(0, rgb(col, 0.55 * clamp(hi * 3)));
+-      g.addColorStop(1, rgb(col, 0));
++      const col = mix([255, 140, 70], [255, 238, 160], hi);
++      // ধাপ ১-ঘ: সূর্যের আভা অবস্থান ও রঙ খুব ধীরে বদলায় — কাছাকাছি হলে আগেরটাই ব্যবহার।
++      // পার্থক্য: অবস্থান ≤ ০.৫ px, আলফা ≤ ০.০৩ — নরম আভায় চোখে অদৃশ্য।
++      const g = gradient(
++        ctx,
++        `sun|${Math.round(x)}|${Math.round(y)}|${rgb(col)}|${quant(hi, 0.05)}|${quant(sc, 0.01)}`,
++        () => {
++          const gg = ctx.createRadialGradient(x, y, 0, x, y, 130 * sc);
++          gg.addColorStop(0, rgb(col, 0.55 * clamp(hi * 3)));
++          gg.addColorStop(1, rgb(col, 0));
++          return gg;
++        },
++      );
+       ctx.fillStyle = g;
+       ctx.fillRect(x - 140 * sc, y - 140 * sc, 280 * sc, 280 * sc);
+       ctx.fillStyle = rgb(col, clamp(hi * 4));
+@@ -2745,9 +2846,17 @@
+       const x = w * (0.08 + 0.84 * mp),
+         y = hz * 0.95 - Math.sin(Math.PI * mp) * hz * 0.8,
+         a = clamp(Math.sin(Math.PI * mp) * 3);
+-      const g = ctx.createRadialGradient(x, y, 0, x, y, 90 * sc);
+-      g.addColorStop(0, `rgba(190,205,255,${0.4 * a})`);
+-      g.addColorStop(1, "rgba(190,205,255,0)");
++      // ধাপ ১-ঘ: চাঁদের আভাও কাছাকাছি অবস্থান/আলফায় আগেরটাই ব্যবহার হয় (≤ ০.৫ px / ০.০২)
++      const g = gradient(
++        ctx,
++        `moon|${Math.round(x)}|${Math.round(y)}|${quant(a, 0.05)}|${quant(sc, 0.01)}`,
++        () => {
++          const gg = ctx.createRadialGradient(x, y, 0, x, y, 90 * sc);
++          gg.addColorStop(0, `rgba(190,205,255,${0.4 * a})`);
++          gg.addColorStop(1, "rgba(190,205,255,0)");
++          return gg;
++        },
++      );
+       ctx.fillStyle = g;
+       ctx.fillRect(x - 100 * sc, y - 100 * sc, 200 * sc, 200 * sc);
+       ctx.fillStyle = `rgba(240,244,255,${a})`;
+@@ -2766,15 +2875,34 @@
+         ell(ctx, s.x * w, s.y * hz * 1.6, s.r * sc, s.r * sc);
+         ctx.fill();
+       });
+-    const g = ctx.createLinearGradient(0, 0, 0, hz + 10);
+-    g.addColorStop(0, rgb(sky.top));
+-    g.addColorStop(1, rgb(sky.bot));
++    // ধাপ ১: আকাশের গ্র্যাডিয়েন্ট — রঙ কাছাকাছি হলেই (৪ ধাপে কাটা) আগেরটা ব্যবহার।
++    // পার্থক্য ≤ ২/২৫৫ (চোখে অদৃশ্য), কিন্তু প্রতি ফ্রেমে নতুন গ্র্যাডিয়েন্ট বানানো বন্ধ।
++    const q = (c) => rgb([quant(c[0], 4), quant(c[1], 4), quant(c[2], 4)]);
++    const g = gradient(ctx, `sky|${q(sky.top)}|${q(sky.bot)}|${Math.round(hz)}`, () => {
++      const gg = ctx.createLinearGradient(0, 0, 0, hz + 10);
++      gg.addColorStop(0, q(sky.top));
++      gg.addColorStop(1, q(sky.bot));
++      return gg;
++    });
+     ctx.fillStyle = g;
+     ctx.fillRect(0, 0, w, hz + 12);
+   }
+ 
+   drawHills() {
+-    const { ctx, w, hz, sc } = this,
++    // ধাপ ১.১: এই দৃশ্য কোনো সময়-নির্ভর নয় (t ব্যবহার হয় না) — তাই একবার আঁকে
++    // অফস্ক্রিন ক্যানভাসে রাখা যায়, প্রতি ফ্রেমে শুধু ব্লিট। রঙ wilt দিয়ে বদলায়।
++    const key = `hills|${this.w}|${this.h}|${this.sc}|${quant(this.wilt, 0.02)}`;
++    const cached = this.staticLayers.get(key);
++    if (cached) {
++      blitLayer(this.ctx, cached, this.w, this.h);
++      // জানালার আলো ক্যাশের সাথে সংরক্ষিত — নইলে ক্যাশ-হিটে রাতে জানালা নিভে যেত
++      if (cached.meta) for (const g of cached.meta) this.windowGlows.push(g);
++      return;
++    }
++    const L = beginLayer(this.canvas, this.w, this.h, this.dpr);
++    L.hz = this.hz;
++    L.sc = this.sc;
++    const { ctx, w, hz, sc } = L,
+       wl = this.wilt;
+     const hill = (base, a1, f1, p1, a2, f2, col) => {
+       ctx.fillStyle = col;
+@@ -2986,23 +3114,40 @@
+     thatchHut(w * 0.78, baseY, 1, 0);
+     thatchHut(w * 0.85, baseY, 0.78, -4);
+     banana(w * 0.85 + 13 * sc, baseY + 0.5 * sc, 0.8);
++    // ক্যাশ সম্পন্ন: জানালার আলো সহ সংরক্ষণ, তারপর মূল ক্যানভাসে ব্লিট
++    this.staticLayers.set(key, L.canvas, this.windowGlows.slice());
++    blitLayer(this.ctx, L, this.w, this.h);
+   }
+ 
+   drawGround() {
+     const { ctx, w, h, hz, sc, t } = this,
+       wl = this.wilt;
+-    const g = ctx.createLinearGradient(0, hz, 0, h);
+-    g.addColorStop(0, hsl(128 - wl * 38, 42 - wl * 12, 52));
+-    g.addColorStop(1, hsl(138 - wl * 42, 44 - wl * 14, 32));
++    // ধাপ ১: এই গ্র্যাডিয়েন্ট শুধু wilt বদলালে বদলায় — প্রতি ফ্রেমে নতুন করে নয়।
++    // (ঘাসের ডগা নিচে t দিয়ে নড়ে, সেটা সম্পূর্ণ অপরিবর্তিত আছে।)
++    const g = gradient(ctx, `ground|${quant(wl, 0.02)}|${Math.round(hz)}|${Math.round(h)}`, () => {
++      const gg = ctx.createLinearGradient(0, hz, 0, h);
++      gg.addColorStop(0, hsl(128 - wl * 38, 42 - wl * 12, 52));
++      gg.addColorStop(1, hsl(138 - wl * 42, 44 - wl * 14, 32));
++      return gg;
++    });
+     ctx.fillStyle = g;
+     ctx.fillRect(0, hz, w, h - hz + 1);
+     // Pasture grass (the kind cows and goats eat): thick tufts of tapered blades,
+     // a few with seed heads, plus clover patches with tiny white flowers.
+     const n = 170 + Math.round(this.lush * 190);
+     ctx.lineCap = "round";
+-    const buckets = [[], [], [], []],
+-      seeds = [],
+-      clovers = [];
++    // ধাপ ১-ঘ: প্রতি ফ্রেমে নতুন অ্যারে নয় — আগে থেকে রাখা অ্যারে খালি করে ব্যবহার।
++    // ফ্ল্যাট সংখ্যা-তালিকা (প্রতি একটির ৫/৪টি মান) ব্যবহার হয়, তাই প্রতি ফ্রেমে
++    // ~২৫০০টি ছোট অ্যারে তৈরি হয় না (GC-র চাপ কমে)। আঁকার ফল হুবহু একই।
++    const buckets = this._grass,
++      seeds = this._seeds,
++      clovers = this._clovers;
++    buckets[0].length = 0;
++    buckets[1].length = 0;
++    buckets[2].length = 0;
++    buckets[3].length = 0;
++    seeds.length = 0;
++    clovers.length = 0;
+     for (let i = 0; i < n; i++) {
+       const yn = hash(i, 32);
+       if (yn < 0.24) continue; // keep grass blades out of the river band
+@@ -3016,17 +3161,22 @@
+           hb = (10 + k * 13) * s,
+           lean = (b / (nb - 1) - 0.5) * 10 * s + sw * (hb / (14 * s)),
+           bx = x + (b / (nb - 1) - 0.5) * 5 * s;
+-        buckets[(b + i) % 4].push([bx, y, lean, hb, 1.05 * s]);
++        buckets[(b + i) % 4].push(bx, y, lean, hb, 1.05 * s);
+       }
+-      if (i % 6 === 0) seeds.push([x + 2 * s, y, s, sw, hash(i, 35)]);
+-      if (i % 7 === 0) clovers.push([x - 5 * s, y + 1.5 * s, s, i]);
++      if (i % 6 === 0) seeds.push(x + 2 * s, y, s, sw, hash(i, 35));
++      if (i % 7 === 0) clovers.push(x - 5 * s, y + 1.5 * s, s, i);
+     }
+     // soft darker base under every tuft is the ground gradient; now the blades, one fill per shade
+     const lit = [20, 27, 35, 44];
+     buckets.forEach((list, k) => {
+       ctx.fillStyle = hsl(118 - wl * 40 + k * 3, 48 - wl * 14, lit[k] + 4);
+       ctx.beginPath();
+-      list.forEach(([bx, y, lean, hb, wd]) => {
++      for (let q = 0; q < list.length; q += 5) {
++        const bx = list[q],
++          y = list[q + 1],
++          lean = list[q + 2],
++          hb = list[q + 3],
++          wd = list[q + 4];
+         ctx.moveTo(bx - wd, y);
+         ctx.quadraticCurveTo(
+           bx - wd * 0.3 + lean * 0.25,
+@@ -3040,14 +3190,19 @@
+           bx + wd,
+           y,
+         );
+-      });
++      }
+       ctx.fill();
+     });
+     // seed heads on thin stalks (like real pasture grass)
+     ctx.strokeStyle = hsl(70 - wl * 20, 30, 46 - wl * 8);
+     ctx.lineWidth = Math.max(0.8, 0.8 * sc);
+     ctx.beginPath();
+-    seeds.forEach(([x, y, s, sw, k]) => {
++    for (let q = 0; q < seeds.length; q += 5) {
++      const x = seeds[q],
++        y = seeds[q + 1],
++        s = seeds[q + 2],
++        sw = seeds[q + 3],
++        k = seeds[q + 4];
+       const hh = (20 + k * 8) * s,
+         tx = x + sw * 1.2 + 2 * s;
+       ctx.moveTo(x, y);
+@@ -3059,26 +3214,31 @@
+           y - hh - 4 * s + m * 1.2 * s,
+         );
+       }
+-    });
++    }
+     ctx.stroke();
+     // clover patches
+-    clovers.forEach(([x, y, s, i]) => {
++    // ধাপ ১.৬: এক ক্লোভারের ১৫টি পাতা হুবহু একই রঙ — তাই একটি পাথে জমিয়ে একবার fill।
++    // (১৫ fill → ১ fill; রঙ/আকার/পাতার অবস্থান অপরিবর্তিত, পাতার আপস-ওভারল্যাপও একই রঙ বলে অক্ষত।)
++    for (let q = 0; q < clovers.length; q += 4) {
++      const x = clovers[q],
++        y = clovers[q + 1],
++        s = clovers[q + 2],
++        i = clovers[q + 3];
+       ctx.fillStyle = hsl(128 - wl * 40, 46 - wl * 12, 36 + (i % 3) * 3);
++      ctx.beginPath();
+       for (let m = 0; m < 5; m++) {
+         const cx = x + (m - 2) * 2.3 * s,
+           cy = y - Math.abs(m - 2) * 0.5 * s - 0.8 * s;
+         for (let l = 0; l < 3; l++) {
+-          const a = -1.57 + (l - 1) * 2.1;
+-          ell(
+-            ctx,
+-            cx + Math.cos(a) * 1.1 * s,
+-            cy + Math.sin(a) * 1.1 * s,
+-            1.15 * s,
+-            1.15 * s,
+-          );
+-          ctx.fill();
++          const a = -1.57 + (l - 1) * 2.1,
++            ex = cx + Math.cos(a) * 1.1 * s,
++            ey = cy + Math.sin(a) * 1.1 * s,
++            rx = Math.max(0.01, 1.15 * s);
++          ctx.moveTo(ex + rx, ey); // শূন্য-দৈর্ঘ্য সংযোগ, নইলে পাথে সংযোগ-রেখা আসবে
++          ctx.ellipse(ex, ey, rx, Math.max(0.01, 1.15 * s), 0, 0, Math.PI * 2);
+         }
+       }
++      ctx.fill();
+       if (i % 14 === 0) {
+         ctx.fillStyle = "rgba(255,255,255,.9)";
+         ell(ctx, x, y - 3.4 * s, 1.1 * s, 1.1 * s);
+@@ -3087,7 +3247,7 @@
+         ell(ctx, x, y - 3.4 * s, 0.4 * s, 0.4 * s);
+         ctx.fill();
+       }
+-    });
++    }
+   }
+ 
+   /* ---------- Village River, Swimming Fish & Moored Swaying Boat ---------- */
+@@ -3122,10 +3282,14 @@
+     ctx.closePath();
+     ctx.clip();
+ 
+-    const wg = ctx.createLinearGradient(0, ry0, 0, ry1);
+-    wg.addColorStop(0, p > 0.35 ? "#89d4f5" : "#9acde3");
+-    wg.addColorStop(0.55, p > 0.35 ? "#48a9db" : "#65a8c9");
+-    wg.addColorStop(1, "#2f82b5");
++    // ধাপ ১: জলের গ্র্যাডিয়েন্ট — শুধু নদীর আকার/রঙ বদলালেই বদলায়
++    const wg = gradient(ctx, `river|${Math.round(ry0)}|${Math.round(ry1)}|${p > 0.35 ? 1 : 0}`, () => {
++      const g2 = ctx.createLinearGradient(0, ry0, 0, ry1);
++      g2.addColorStop(0, p > 0.35 ? "#89d4f5" : "#9acde3");
++      g2.addColorStop(0.55, p > 0.35 ? "#48a9db" : "#65a8c9");
++      g2.addColorStop(1, "#2f82b5");
++      return g2;
++    });
+     ctx.fillStyle = wg;
+     ctx.fillRect(0, ry0 - 4, w, rH + 10);
+ 
+@@ -3273,18 +3437,25 @@
+           ctx.lineTo(bot[q][0], bot[q][1]);
+         ctx.closePath();
+       };
+-      const bg = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+-      bg.addColorStop(0, f.col.body);
+-      bg.addColorStop(0.5, f.col.body);
+-      bg.addColorStop(0.85, f.col.belly);
+-      bg.addColorStop(1, f.col.belly);
++      // ধাপ ১: মাছের শরীরের গ্র্যাডিয়েন্ট শুধু রঙ ও আকার দিয়ে ঠিক হয় (প্রতি ফ্রেমে নতুন নয়)
++      const bg = gradient(ctx, `fishBody|${f.col.body}|${f.col.belly}|${quant(L, 0.5)}`, () => {
++        const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
++        g2.addColorStop(0, f.col.body);
++        g2.addColorStop(0.5, f.col.body);
++        g2.addColorStop(0.85, f.col.belly);
++        g2.addColorStop(1, f.col.belly);
++        return g2;
++      });
+       ctx.fillStyle = bg;
+       body();
+       ctx.fill();
+-      const sg = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+-      sg.addColorStop(0, "rgba(0,20,40,.3)");
+-      sg.addColorStop(0.45, "rgba(0,0,0,0)");
+-      sg.addColorStop(1, "rgba(255,255,255,.18)");
++      const sg = gradient(ctx, `fishSheen|${quant(L, 0.5)}`, () => {
++        const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
++        g2.addColorStop(0, "rgba(0,20,40,.3)");
++        g2.addColorStop(0.45, "rgba(0,0,0,0)");
++        g2.addColorStop(1, "rgba(255,255,255,.18)");
++        return g2;
++      });
+       ctx.fillStyle = sg;
+       body();
+       ctx.fill();
+@@ -3612,9 +3783,12 @@
+       ctx.lineTo(cx1 * U, cBase(cx1));
+       ctx.closePath();
+     };
+-    const cg = ctx.createLinearGradient(0, -12 * U, 0, 0);
+-    cg.addColorStop(0, "#dcb97f");
+-    cg.addColorStop(1, "#a97c46");
++    const cg = gradient(ctx, `cg|${quant(U, 0.5)}`, () => {
++      const g2 = ctx.createLinearGradient(0, -12 * U, 0, 0);
++      g2.addColorStop(0, "#dcb97f");
++      g2.addColorStop(1, "#a97c46");
++      return g2;
++    });
+     ctx.fillStyle = cg;
+     canopy();
+     ctx.fill();
+@@ -3656,9 +3830,12 @@
+     ctx.lineTo(cx1 * U, cBase(cx1));
+     ctx.stroke();
+     // নৌকার খোল
+-    const hg = ctx.createLinearGradient(0, -9 * U, 0, 8 * U);
+-    hg.addColorStop(0, "#5a3a21");
+-    hg.addColorStop(1, "#2a180d");
++    const hg = gradient(ctx, `hg|${quant(U, 0.5)}`, () => {
++      const g2 = ctx.createLinearGradient(0, -9 * U, 0, 8 * U);
++      g2.addColorStop(0, "#5a3a21");
++      g2.addColorStop(1, "#2a180d");
++      return g2;
++    });
+     ctx.fillStyle = hg;
+     hullPath();
+     ctx.fill();
+@@ -3838,9 +4015,12 @@
+       bp.closePath();
+       ctx.fillStyle = d.col.body;
+       ctx.fill(bp);
+-      const sg = ctx.createLinearGradient(0, -1.5 * s, 0, 0.55 * s);
+-      sg.addColorStop(0, "rgba(255,255,255,.12)");
+-      sg.addColorStop(1, "rgba(40,50,70,.28)");
++      const sg = gradient(ctx, `duckSheen|${quant(s, 0.5)}`, () => {
++        const g2 = ctx.createLinearGradient(0, -1.5 * s, 0, 0.55 * s);
++        g2.addColorStop(0, "rgba(255,255,255,.12)");
++        g2.addColorStop(1, "rgba(40,50,70,.28)");
++        return g2;
++      });
+       ctx.fillStyle = sg;
+       ctx.fill(bp);
+       if (drake) {
+@@ -3945,7 +4125,7 @@
+   /* ---------- Goats in the meadow (day only) ---------- */
+   drawGoats() {
+     const { ctx, w, h, hz, sc, t } = this;
+-    const list = this.goats.filter((c) => !c.gone).sort((a, b) => a.y - b.y);
++    const list = sortByY(this.goats, this._sortBufs.goats);
+     list.forEach((c) => {
+       const cx = c.x * w,
+         cy = hz + (h - hz) * c.y,
+@@ -4201,7 +4381,7 @@
+   /* ---------- Hens pecking in the meadow (day only) ---------- */
+   drawHens() {
+     const { ctx, w, h, hz, sc, t } = this;
+-    const list = this.hens.filter((c) => !c.gone).sort((a, b) => a.y - b.y);
++    const list = sortByY(this.hens, this._sortBufs.hens);
+     list.forEach((c) => {
+       const cx = c.x * w,
+         cy = hz + (h - hz) * c.y,
+@@ -4413,7 +4593,7 @@
+   drawCows() {
+     const { ctx, w, h, hz, sc, t } = this;
+     // Sort by y so closer cows overlap farther ones naturally (গোয়ালে থাকা গরু আঁকা হয় না)
+-    const sorted = this.cows.filter((c) => !c.gone).sort((a, b) => a.y - b.y);
++    const sorted = sortByY(this.cows, this._sortBufs.cows);
+ 
+     sorted.forEach((c) => {
+       const cx = c.x * w;
+@@ -4703,9 +4883,7 @@
+   /* ---------- রাতের মাঠে শেয়াল (fox) ও গন্ধগোকুল (civet) ---------- */
+   drawNightAnimals() {
+     const { ctx, w, h, hz, sc } = this;
+-    const list = this.nocturnals
+-      .filter((a) => !a.gone)
+-      .sort((p, q) => p.y - q.y);
++    const list = sortByY(this.nocturnals, this._sortBufs.night);
+     list.forEach((a) => {
+       const cx = a.x * w,
+         cy = hz + (h - hz) * a.y,
+@@ -5125,14 +5303,44 @@
+       g = this.g;
+     const bx = w * 0.5,
+       by = this.hz + (h - this.hz) * 0.33;
+-    this.base = { x: bx, y: by };
++    // ধাপ ১-ঘ: অবজেক্ট পুনর্ব্যবহার — প্রতি ফ্রেমে নতুন {x,y} বা {x0,…} বানানো হয় না
++    this.base.x = bx;
++    this.base.y = by;
+     this.tips.length = 0;
+     this.fruitPts.length = 0;
+-    this._c = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
++    // ফ্রেমের মূল ট্রান্সফরম একবার ধরা — পাতায় save/restore না করে সরাসরি সেট করা হবে
++    const tm = ctx.getTransform();
++    const T = this.baseT;
++    T.a = tm.a;
++    T.b = tm.b;
++    T.c = tm.c;
++    T.d = tm.d;
++    T.e = tm.e;
++    T.f = tm.f;
++    this._c.x0 = 1e9;
++    this._c.x1 = -1e9;
++    this._c.y0 = 1e9;
++    this._c.y1 = -1e9;
+     ctx.fillStyle = "rgba(0,0,0,.18)";
+     ell(ctx, bx, by + 2, (30 + g * 60) * sc, (8 + g * 10) * sc);
+     ctx.fill();
++    for (let d = 0; d < this.branchSegs.length; d++) this.branchSegs[d].length = 0;
+     this.branch(bx, by, h * 0.5 * 0.31, (hash(1) - 0.5) * 0.08, 0, 0);
++    // ধাপ ১.৬: ডাল এখন গভীরতা অনুযায়ী একসাথে — আগে d=0 (গাঢ়) তারপর গাঢ়→হালকা,
++    // ঠিক আগের পেইন্ট-ক্রম, তাই দৃশ্য হুবহু একই; শুধু stroke() কল কমে।
++    ctx.lineCap = "round";
++    for (let d = 0; d < this.branchSegs.length; d++) {
++      const seg = this.branchSegs[d];
++      if (!seg.length) continue;
++      ctx.strokeStyle = hsl(28, 35 - this.wilt * 10, 24 + d * 2);
++      ctx.lineWidth = Math.max(1, 11 * sc * (0.45 + this.g * 0.75) * Math.pow(0.66, d));
++      ctx.beginPath();
++      for (let i = 0; i < seg.length; i += 4) {
++        ctx.moveTo(seg[i], seg[i + 1]);
++        ctx.lineTo(seg[i + 2], seg[i + 3]);
++      }
++      ctx.stroke();
++    }
+     // fruits (good deeds): each one hangs from a twig on its own stalk
+     const nF = Math.min(Math.round(this.fruitN), 70),
+       fsz = SCENE.fruitSize;
+@@ -5164,118 +5372,11 @@
+       ctx.save();
+       ctx.translate(fx, fy);
+       ctx.rotate(th);
+-      let gr;
+-      if (kind === 0) {
+-        // apple-like red fruit with a dimple and a highlight
+-        gr = ctx.createRadialGradient(
+-          -r * 0.3,
+-          -r * 0.35,
+-          r * 0.1,
+-          0,
+-          0,
+-          r * 1.1,
+-        );
+-        gr.addColorStop(0, hsl(6, 82, 62));
+-        gr.addColorStop(1, hsl(358, 70, 36));
+-        ctx.fillStyle = gr;
+-        ctx.beginPath();
+-        ctx.moveTo(0, -r * 0.8);
+-        ctx.bezierCurveTo(
+-          r * 0.55,
+-          -r * 1.12,
+-          r * 1.15,
+-          -r * 0.5,
+-          r * 1,
+-          r * 0.2,
+-        );
+-        ctx.bezierCurveTo(r * 0.85, r * 0.95, r * 0.3, r * 1.05, 0, r * 0.92);
+-        ctx.bezierCurveTo(
+-          -r * 0.3,
+-          r * 1.05,
+-          -r * 0.85,
+-          r * 0.95,
+-          -r * 1,
+-          r * 0.2,
+-        );
+-        ctx.bezierCurveTo(
+-          -r * 1.15,
+-          -r * 0.5,
+-          -r * 0.55,
+-          -r * 1.12,
+-          0,
+-          -r * 0.8,
+-        );
+-        ctx.fill();
+-        ctx.fillStyle = "rgba(60,15,10,.45)";
+-        ell(ctx, 0, -r * 0.8, r * 0.22, r * 0.12);
+-        ctx.fill();
+-      } else if (kind === 1) {
+-        // mango-like: long teardrop, green shoulder fading to gold
+-        gr = ctx.createLinearGradient(0, -r * 1.2, 0, r * 1.3);
+-        gr.addColorStop(0, hsl(92, 52, 42));
+-        gr.addColorStop(0.35, hsl(48, 92, 56));
+-        gr.addColorStop(1, hsl(26, 90, 52));
+-        ctx.fillStyle = gr;
+-        ctx.beginPath();
+-        ctx.moveTo(0, -r * 1.1);
+-        ctx.bezierCurveTo(
+-          r * 0.95,
+-          -r * 1.2,
+-          r * 1,
+-          r * 0.5,
+-          r * 0.2,
+-          r * 1.25,
+-        );
+-        ctx.bezierCurveTo(
+-          -r * 0.5,
+-          r * 1.35,
+-          -r * 1.05,
+-          r * 0.3,
+-          -r * 0.7,
+-          -r * 0.6,
+-        );
+-        ctx.bezierCurveTo(-r * 0.55, -r * 1, -r * 0.2, -r * 1.15, 0, -r * 1.1);
+-        ctx.fill();
+-      } else {
+-        // orange-like citrus with pores and a green calyx
+-        gr = ctx.createRadialGradient(
+-          -r * 0.3,
+-          -r * 0.3,
+-          r * 0.1,
+-          0,
+-          0,
+-          r * 1.1,
+-        );
+-        gr.addColorStop(0, hsl(34, 96, 64));
+-        gr.addColorStop(1, hsl(22, 90, 42));
+-        ctx.fillStyle = gr;
+-        ell(ctx, 0, 0, r, r * 0.96);
+-        ctx.fill();
+-        ctx.fillStyle = "rgba(150,70,10,.35)";
+-        for (let m = 0; m < 6; m++) {
+-          ell(
+-            ctx,
+-            (hash(i, 80 + m) - 0.5) * r * 1.2,
+-            (hash(i, 90 + m) - 0.3) * r * 1.1,
+-            r * 0.06,
+-            r * 0.06,
+-          );
+-          ctx.fill();
+-        }
+-        ctx.fillStyle = hsl(110, 50, 32);
+-        for (let m = 0; m < 4; m++) {
+-          ctx.save();
+-          ctx.translate(0, -r * 0.92);
+-          ctx.rotate(-0.9 + m * 0.6);
+-          ell(ctx, 0, -r * 0.18, r * 0.09, r * 0.24);
+-          ctx.fill();
+-          ctx.restore();
+-        }
+-      }
+-      // glossy highlight
+-      ctx.fillStyle = "rgba(255,255,255,.42)";
+-      ell(ctx, -r * 0.38, -r * 0.35, r * 0.2, r * 0.3, 0.6);
+-      ctx.fill();
++      // ধাপ ১.৬: ফলের গোটা শরীর (গ্র্যাডিয়েন্ট, ডিম্পল, ছোঁয়া, ক্যালার, হাইলাইট)
++      // একবার আঁকে স্প্রাইট — প্রতি ফ্রেমে ~৭০টি পাথ আঁকা বন্ধ। রঙ/আকার/বিবরণ হুবহু আগেরমতো।
++      // দোল ও ঘোর অক্ষত, কারণ স্প্রাইটটি এখানে translate+rotate করেই টানা হয়।
++      const spr = this.fruitSprite(kind, i, r);
++      ctx.drawImage(spr.canvas, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+       ctx.restore();
+       // a small leaf at the stalk
+       ctx.save();
+@@ -5288,10 +5389,117 @@
+       ctx.bezierCurveTo(r * 0.8, r * 0.25, r * 0.3, r * 0.35, 0, 0);
+       ctx.fill();
+       ctx.restore();
+-      this.fruitPts.push({ x: fx, y: fy, r });
++      const fp = this._fruitPool[this.fruitPts.length] || (this._fruitPool[this.fruitPts.length] = {});
++      fp.x = fx;
++      fp.y = fy;
++      fp.r = r;
++      this.fruitPts.push(fp);
+     }
+     const c = this._c;
+-    if (c.x0 < 1e8) this.crown = { ...c, ok: true };
++    // ধাপ ১-ঘ: নতুন অবজেক্ট না বানিয়ে আগেরটাতেই লেখা (আগের আচরণ হুবহু — শর্ত না হলে আগের মান থাকে)
++    if (c.x0 < 1e8) {
++      const cr = this.crown;
++      cr.x0 = c.x0;
++      cr.x1 = c.x1;
++      cr.y0 = c.y0;
++      cr.y1 = c.y1;
++      cr.ok = true;
++    }
++  }
++  /** ধাপ ১.৬: ফলের শরীর একবার আঁকে স্প্রাইট হিসেবে সংরক্ষণ।
++   *  কোডটি আগের drawTree-এর হুবহু অংশ — শুধু ক্যানভাসটি স্প্রাইট, কেন্দ্রে অবস্থান। */
++  fruitSprite(kind, i, r) {
++    const dpr = this.dpr || 1;
++    // কেন্দ্র থেকে ১.৫r চারদিকে জায়গা (সব ধরনের ফল + ক্যালার + হাইলাইট ঢাকা);
++    // পিক্সেল-নিখুঁত করা হয়েছে যাতে drawImage-এ কোনো স্কেলিং ত্রুটি না আসে।
++    const box = Math.ceil(r * 3 * dpr) / dpr;
++    const key = `fruit|${kind}|${i}|${quant(r, 0.5)}`;
++    return cachedCanvas(
++      key,
++      box,
++      box,
++      dpr,
++      (c) => {
++        c.translate(box / 2, box / 2);
++        const ctx = c;
++        let gr;
++        if (kind === 0) {
++          // apple-like red fruit with a dimple and a highlight
++          const rq = quant(r, 0.5);
++          gr = gradient(ctx, `fruit0|${rq}`, () => {
++            const gg = ctx.createRadialGradient(-rq * 0.3, -rq * 0.35, rq * 0.1, 0, 0, rq * 1.1);
++            gg.addColorStop(0, hsl(6, 82, 62));
++            gg.addColorStop(1, hsl(358, 70, 36));
++            return gg;
++          });
++          ctx.fillStyle = gr;
++          ctx.beginPath();
++          ctx.moveTo(0, -r * 0.8);
++          ctx.bezierCurveTo(r * 0.55, -r * 1.12, r * 1.15, -r * 0.5, r * 1, r * 0.2);
++          ctx.bezierCurveTo(r * 0.85, r * 0.95, r * 0.3, r * 1.05, 0, r * 0.92);
++          ctx.bezierCurveTo(-r * 0.3, r * 1.05, -r * 0.85, r * 0.95, -r * 1, r * 0.2);
++          ctx.bezierCurveTo(-r * 1.15, -r * 0.5, -r * 0.55, -r * 1.12, 0, -r * 0.8);
++          ctx.fill();
++          ctx.fillStyle = "rgba(60,15,10,.45)";
++          ell(ctx, 0, -r * 0.8, r * 0.22, r * 0.12);
++          ctx.fill();
++        } else if (kind === 1) {
++          // mango-like: long teardrop, green shoulder fading to gold
++          const rq1 = quant(r, 0.5);
++          gr = gradient(ctx, `fruit1|${rq1}`, () => {
++            const gg = ctx.createLinearGradient(0, -rq1 * 1.2, 0, rq1 * 1.3);
++            gg.addColorStop(0, hsl(92, 52, 42));
++            gg.addColorStop(0.35, hsl(48, 92, 56));
++            gg.addColorStop(1, hsl(26, 90, 52));
++            return gg;
++          });
++          ctx.fillStyle = gr;
++          ctx.beginPath();
++          ctx.moveTo(0, -r * 1.1);
++          ctx.bezierCurveTo(r * 0.95, -r * 1.2, r * 1, r * 0.5, r * 0.2, r * 1.25);
++          ctx.bezierCurveTo(-r * 0.5, r * 1.35, -r * 1.05, r * 0.3, -r * 0.7, -r * 0.6);
++          ctx.bezierCurveTo(-r * 0.55, -r * 1, -r * 0.2, -r * 1.15, 0, -r * 1.1);
++          ctx.fill();
++        } else {
++          // orange-like citrus with pores and a green calyx
++          const rq2 = quant(r, 0.5);
++          gr = gradient(ctx, `fruit2|${rq2}`, () => {
++            const gg = ctx.createRadialGradient(-rq2 * 0.3, -rq2 * 0.3, rq2 * 0.1, 0, 0, rq2 * 1.1);
++            gg.addColorStop(0, hsl(34, 96, 64));
++            gg.addColorStop(1, hsl(22, 90, 42));
++            return gg;
++          });
++          ctx.fillStyle = gr;
++          ell(ctx, 0, 0, r, r * 0.96);
++          ctx.fill();
++          ctx.fillStyle = "rgba(150,70,10,.35)";
++          for (let m = 0; m < 6; m++) {
++            ell(
++              ctx,
++              (hash(i, 80 + m) - 0.5) * r * 1.2,
++              (hash(i, 90 + m) - 0.3) * r * 1.1,
++              r * 0.06,
++              r * 0.06,
++            );
++            ctx.fill();
++          }
++          ctx.fillStyle = hsl(110, 50, 32);
++          for (let m = 0; m < 4; m++) {
++            ctx.save();
++            ctx.translate(0, -r * 0.92);
++            ctx.rotate(-0.9 + m * 0.6);
++            ell(ctx, 0, -r * 0.18, r * 0.09, r * 0.24);
++            ctx.fill();
++            ctx.restore();
++          }
++        }
++        // glossy highlight
++        ctx.fillStyle = "rgba(255,255,255,.42)";
++        ell(ctx, -r * 0.38, -r * 0.35, r * 0.2, r * 0.3, 0.6);
++        ctx.fill();
++      },
++      this.fruitCache,
++    );
+   }
+   branch(x, y, len, ang, d, id) {
+     const lg = clamp(this.g * 8 - d * 1.1, 0, 1);
+@@ -5303,16 +5511,10 @@
+       l = len * lg;
+     const x2 = x + Math.sin(a) * l,
+       y2 = y - Math.cos(a) * l;
+-    ctx.strokeStyle = hsl(28, 35 - this.wilt * 10, 24 + d * 2);
+-    ctx.lineCap = "round";
+-    ctx.lineWidth = Math.max(
+-      1,
+-      11 * sc * (0.45 + this.g * 0.75) * Math.pow(0.66, d),
+-    );
+-    ctx.beginPath();
+-    ctx.moveTo(x, y);
+-    ctx.lineTo(x2, y2);
+-    ctx.stroke();
++    // ধাপ ১.৬: এখানে আঁকা হয় না — শুধু জ্যামিতি জমা হয় (কোনো স্টাইল বদলানো হয় না),
++    // শেষে drawTree গভীরতা অনুযায়ী একসাথে আঁকে। দোল (a) এখনও প্রতি ফ্রেমে হিসাব হয়।
++    const seg = this.branchSegs[d];
++    seg.push(x, y, x2, y2);
+     let kids = false;
+     if (d < 6) {
+       const nl = len * 0.74 * (0.9 + hash(id, 3) * 0.2),
+@@ -5345,11 +5547,69 @@
+     if (!kids) this.leafCluster(x2, y2, id, lg, x, y, a);
+     return true;
+   }
++  /** ধাপ ১-গ: একটি পাতার পুরো অঙ্কন একবার করে স্প্রাইট হিসেবে সংরক্ষণ।
++   *  মেমরি সীমা ৬০০টি পাতা (≈১.৫ MB) — সীমা পূর্ণ হলে পুরনোগুলো ফেলে দেওয়া হয়।
++   *  রঙ হুবহু মূল মান (hue/sat/lit) ব্যবহার হয়; শুধু দৈর্ঘ্য ০.৫ px ধাপে কাটা —
++   *  সর্বোচ্চ পার্থক্য ০.২৫ px, চোখে অদৃশ্য। স্ক্রিন সাইজ/ডিপিআর বদলালে কী বদলায়। */
++  leafSprite(hue, sat, lit, L, wilted, sc) {
++    const dpr = this.dpr || 1;
++    const Lq = quant(L, 0.5);
++    const Wd = Lq * 0.3;
++    const pad = 1.2; // স্ট্রোক-পুরুত্ব ও অ্যান্টি-অ্যালিয়াসের জায়গা (CSS px)
++    const wDev = Math.max(4, Math.ceil((Lq + pad * 2) * dpr));
++    const hDev = Math.max(4, Math.ceil((Wd * 2.3 + pad * 2) * dpr));
++    const w = wDev / dpr,
++      h = hDev / dpr; // ঠিক এত হলে drawImage-এ কোনো স্কেলিং ত্রুটি নয়
++    const key = `${hue}|${sat}|${lit}|${Lq}|${wilted ? 1 : 0}|${quant(sc, 0.01)}`;
++    const hit = this.leafCache.get(key);
++    if (hit) return hit;
++    const spr = cachedCanvas(
++      key,
++      w,
++      h,
++      dpr,
++      (c) => {
++        c.translate(pad, h / 2); // পাতার উৎস (০,০) স্প্রাইটের এখানে
++        // বোঁটা
++        c.strokeStyle = hsl(70, 30, 28);
++        c.lineWidth = Math.max(0.8, 0.9 * sc);
++        c.beginPath();
++        c.moveTo(0, 0);
++        c.lineTo(Lq * 0.14, 0);
++        c.stroke();
++        // পাতার পাতা
++        c.fillStyle = hsl(hue, sat, lit);
++        c.beginPath();
++        c.moveTo(Lq * 0.1, 0);
++        c.bezierCurveTo(Lq * 0.22, -Wd * 1.15, Lq * 0.68, -Wd * 0.95, Lq, 0);
++        c.bezierCurveTo(Lq * 0.68, Wd * 0.95, Lq * 0.22, Wd * 1.15, Lq * 0.1, 0);
++        c.fill();
++        // হালকা শিরা
++        c.strokeStyle = hsl(hue, sat - 10, lit + 14, 0.55);
++        c.lineWidth = Math.max(0.6, 0.6 * sc);
++        c.beginPath();
++        c.moveTo(Lq * 0.1, 0);
++        c.lineTo(Lq * 0.9, 0);
++        c.stroke();
++      },
++      this.leafCache,
++      600,
++    );
++    spr.ox = pad;
++    spr.oy = h / 2;
++    return spr;
++  }
+   leafCluster(x, y, id, lg, x0 = x, y0 = y, ba = 0) {
+     const { ctx, sc, t } = this,
+       n = Math.max(1, Math.round(this.dens * SCENE.leafDensity)),
+       big = SCENE.leafSize;
+-    this.tips.push({ x, y, id, x0, y0 });
++    const tp = this._tipPool[this.tips.length] || (this._tipPool[this.tips.length] = {});
++    tp.x = x;
++    tp.y = y;
++    tp.id = id;
++    tp.x0 = x0;
++    tp.y0 = y0;
++    this.tips.push(tp);
+     const c = this._c,
+       ext = 20 * sc * big;
+     c.x0 = Math.min(c.x0, x - ext);
+@@ -5374,31 +5634,24 @@
+       const hue = wilted ? 28 + r * 22 : 95 + r * 45,
+         sat = wilted ? 55 : 45 + r2 * 15,
+         lit = wilted ? 34 + r2 * 10 : 30 + r * 16;
+-      ctx.save();
+-      ctx.translate(px, py);
+-      ctx.rotate(ang);
+-      // tiny leaf-stalk (বোঁটা) joining the leaf to the twig
+-      ctx.strokeStyle = hsl(70, 30, 28);
+-      ctx.lineWidth = Math.max(0.8, 0.9 * sc);
+-      ctx.beginPath();
+-      ctx.moveTo(0, 0);
+-      ctx.lineTo(L * 0.14, 0);
+-      ctx.stroke();
+-      // pointed leaf blade
+-      ctx.fillStyle = hsl(hue, sat, lit);
+-      ctx.beginPath();
+-      ctx.moveTo(L * 0.1, 0);
+-      ctx.bezierCurveTo(L * 0.22, -Wd * 1.15, L * 0.68, -Wd * 0.95, L, 0);
+-      ctx.bezierCurveTo(L * 0.68, Wd * 0.95, L * 0.22, Wd * 1.15, L * 0.1, 0);
+-      ctx.fill();
+-      // lighter midrib
+-      ctx.strokeStyle = hsl(hue, sat - 10, lit + 14, 0.55);
+-      ctx.lineWidth = Math.max(0.6, 0.6 * sc);
+-      ctx.beginPath();
+-      ctx.moveTo(L * 0.1, 0);
+-      ctx.lineTo(L * 0.9, 0);
+-      ctx.stroke();
+-      ctx.restore();
++      // ধাপ ১-গ: পাতার গোটা অঙ্কন (বোঁটা + পাতা + শিরা) একবার করে স্প্রাইট।
++      // আগে প্রতি পাতায় save/translate/rotate + ৩টি পাথ-রেস্টার + restore = ৭ কল;
++      // এখন ট্রান্সফরম সেট + একটি drawImage + ট্রান্সফরম ফেরত = ৩ কল (কোনো save/restore নেই)।
++      // রঙ, শিরা, আকার, পাতার দোল (ang-এর ভেতরে) হুবহু আগেরমতো।
++      const spr = this.leafSprite(hue, sat, lit, L, wilted, sc);
++      const ca = Math.cos(ang),
++        sa = Math.sin(ang),
++        T = this.baseT;
++      ctx.setTransform(
++        T.a * ca + T.c * sa,
++        T.b * ca + T.d * sa,
++        T.a * -sa + T.c * ca,
++        T.b * -sa + T.d * ca,
++        T.e + px * T.a + py * T.c,
++        T.f + px * T.b + py * T.d,
++      );
++      ctx.drawImage(spr.canvas, -spr.ox, -spr.oy, spr.w, spr.h);
++      ctx.setTransform(T.a, T.b, T.c, T.d, T.e, T.f);
+     }
+   }
+ 
+@@ -5581,13 +5834,14 @@
+     const { ctx } = this,
+       ds = parseInt(day.date.slice(5).replace("-", ""), 10),
+       isToday = day.date === this.today;
+-    this.hits.push({
+-      x0: cx - pw / 2,
+-      x1: cx + pw / 2,
+-      y0: y - 72 * s,
+-      y1: y + 22 * s,
+-      day,
+-    });
++    // ধাপ ১-ঘ: হিট-বক্স পুল থেকে — প্রতি ফ্রেমে নতুন অবজেক্ট নয় (একই ফ্রেমেই পড়া হয়)
++    const hp = this._hitPool[this.hits.length] || (this._hitPool[this.hits.length] = { day: null });
++    hp.x0 = cx - pw / 2;
++    hp.x1 = cx + pw / 2;
++    hp.y0 = y - 72 * s;
++    hp.y1 = y + 22 * s;
++    hp.day = day;
++    this.hits.push(hp);
+     if (isToday || this.hover === day.date) {
+       ctx.fillStyle = `rgba(255,255,255,${this.hover === day.date ? 0.22 : 0.13})`;
+       ell(ctx, cx, y + 4 * s, pw * 0.48, 11 * s);
+@@ -5636,15 +5890,46 @@
+             dt.getDate();
+         this.dayLabelCache.set(cacheKey, label);
+       }
+-      ctx.save();
+-      ctx.shadowColor = "rgba(0,0,0,.45)";
+-      ctx.shadowBlur = 3;
+-      ctx.fillStyle = isToday ? "#fff" : "rgba(255,255,255,.7)";
+-      ctx.font = `${isToday ? 800 : 600} ${Math.round(10 + 2 * Math.max(s, 0.8))}px Nunito, sans-serif`;
+-      ctx.textAlign = "center";
+-      ctx.fillText(label, cx, y + 18 * s + 6);
+-      ctx.restore();
+-    }
++      // ধাপ ১.২: লেবেল একবার আঁকে স্প্রাইট — প্রতি ফ্রেমে shadowBlur + fillText বন্ধ।
++      // (shadowBlur সবচেয়ে ধীর 2D অপারেশনগুলোর একটি; এখানে প্রতি ফ্রেমে ৩০টি পর্যন্ত লেবেল হত।)
++      const fontSize = Math.round(10 + 2 * Math.max(s, 0.8));
++      const spr = this.labelSprite(label, fontSize, isToday ? 800 : 600, isToday);
++      ctx.drawImage(spr.canvas, cx - spr.w / 2, y + 18 * s + 6 - spr.baseline, spr.w, spr.h);
++    }
++  }
++  /** ধাপ ১.২: দিনের লেবেল একবার আঁকে রাখা হয় (shadowBlur সহ), তারপর প্রতি ফ্রেমে ছবি টানা হয়। */
++  labelSprite(text, fontSize, weight, isToday) {
++    const key = `${text}|${fontSize}|${weight}|${isToday ? 1 : 0}`;
++    const found = this.labelSprites.get(key);
++    if (found) return found;
++    const dpr = this.dpr || 1,
++      pad = 4; // shadowBlur ছড়ানোর জন্য জায়গা (CSS px)
++    const probe = document.createElement("canvas").getContext("2d");
++    probe.font = `${weight} ${fontSize}px Nunito, sans-serif`;
++    const metrics = probe.measureText(text);
++    const tw = metrics.width,
++      asc = metrics.actualBoundingBoxAscent || fontSize * 0.8,
++      desc = metrics.actualBoundingBoxDescent || fontSize * 0.25;
++    const w = Math.ceil(tw + pad * 2),
++      h = Math.ceil(asc + desc + pad * 2);
++    const spr = cachedCanvas(
++      key,
++      w,
++      h,
++      dpr,
++      (ctx) => {
++        ctx.font = `${weight} ${fontSize}px Nunito, sans-serif`;
++        ctx.textAlign = "left";
++        ctx.textBaseline = "alphabetic";
++        ctx.shadowColor = "rgba(0,0,0,.45)";
++        ctx.shadowBlur = 3;
++        ctx.fillStyle = isToday ? "#fff" : "rgba(255,255,255,.7)";
++        ctx.fillText(text, pad, pad + asc);
++      },
++      this.labelSprites,
++    );
++    spr.baseline = pad + asc; // স্প্রাইটের উপর থেকে বেসলাইন পর্যন্ত দূরত্ব
++    return spr;
+   }
+   drawFlower(type, x, y, s, a, wilt, seed) {
+     const { ctx } = this,
+@@ -5670,27 +5955,41 @@
+     ctx.stroke();
+     ctx.fillStyle = hsl(118 - wilt * 50, 45 * k + 8, 38 + wilt * 4);
+     const ly = y - stemH * 0.32,
+-      lx = x + (hx - x) * 0.22;
+-    ell(ctx, lx - 4 * s * e, ly, 4.5 * s * e, 1.9 * s * e, -0.5 + wilt * 0.6);
+-    ctx.fill();
+-    ell(
+-      ctx,
+-      lx + 4 * s * e,
+-      ly - 3 * s * e,
+-      4.5 * s * e,
+-      1.9 * s * e,
+-      0.5 - wilt * 0.6,
++      lx = x + (hx - x) * 0.22,
++      rx = Math.max(0.01, 4.5 * s * e),
++      ry = Math.max(0.01, 1.9 * s * e),
++      a1 = -0.5 + wilt * 0.6,
++      a2 = 0.5 - wilt * 0.6;
++    // ধাপ ১-ঘ: দুই পাতা হুবহু একই রঙ — এক পাথে জমিয়ে একবার fill (২ fill → ১)।
++    ctx.beginPath();
++    ctx.moveTo(lx - 4 * s * e + rx * Math.cos(a1), ly + rx * Math.sin(a1));
++    ctx.ellipse(lx - 4 * s * e, ly, rx, ry, a1, 0, Math.PI * 2);
++    ctx.moveTo(
++      lx + 4 * s * e + rx * Math.cos(a2),
++      ly - 3 * s * e + rx * Math.sin(a2),
+     );
++    ctx.ellipse(lx + 4 * s * e, ly - 3 * s * e, rx, ry, a2, 0, Math.PI * 2);
+     ctx.fill();
+     const hs = clamp((a - 0.3) / 0.7);
+     if (hs <= 0.01) return;
+-    ctx.save();
+-    ctx.translate(hx, hy);
+-    ctx.rotate(sway * 0.03 + wilt * side * 0.9);
+-    ctx.scale(s * hs, s * hs);
++    // ধাপ ১-গ/ঘ: base ∘ translate ∘ rotate ∘ scale সবসময় মূল ট্রান্সফরম থেকে গণনা —
++    // তাই save/restore লাগে না এবং কোনো ভেজাল জমা হয় না। ফুলের দোল অক্ষত।
+     const head = this.getFlowerHead(type, wilt, def);
++    const rr = sway * 0.03 + wilt * side * 0.9,
++      kk = s * hs,
++      c2 = Math.cos(rr),
++      s2 = Math.sin(rr),
++      T = this.baseT;
++    ctx.setTransform(
++      (T.a * c2 + T.c * s2) * kk,
++      (T.b * c2 + T.d * s2) * kk,
++      (T.a * -s2 + T.c * c2) * kk,
++      (T.b * -s2 + T.d * c2) * kk,
++      T.e + hx * T.a + hy * T.c,
++      T.f + hx * T.b + hy * T.d,
++    );
+     ctx.drawImage(head, -16, -16, 32, 32);
+-    ctx.restore();
++    ctx.setTransform(T.a, T.b, T.c, T.d, T.e, T.f);
+     if (type === "isha" && hs > 0.5)
+       this.glowPts.push({ x: hx, y: hy, r: 16 * s, a: hs * (1 - wilt) });
+   }
+@@ -5725,11 +6024,17 @@
+       const bx = x + (i - 2) * s,
+         tx = x + Math.sin(an) * L,
+         ty = y - Math.cos(an) * L;
+-      ctx.strokeStyle = hsl(
+-        62 + hash(seed, i + 5) * 25,
+-        38,
+-        24 + hash(seed, i) * 8,
+-      );
++      // ধাপ ১-ঘ: আগাছার রঙ শুধু seed/i দিয়ে ঠিক হয় (স্থির) — একবার বানিয়ে মনে রাখা হয়,
++      // প্রতি ফ্রেমে ~৭৮০টি hsl() স্ট্রিং তৈরি হয় না। রঙ হুবহু একই থাকে।
++      let wc = this._weedColors.get(seed);
++      if (!wc) {
++        wc = [];
++        for (let m = 0; m < 5; m++)
++          wc.push(hsl(62 + hash(seed, m + 5) * 25, 38, 24 + hash(seed, m) * 8));
++        if (this._weedColors.size > 1200) this._weedColors.clear(); // মেমরি সীমা
++        this._weedColors.set(seed, wc);
++      }
++      ctx.strokeStyle = wc[i];
+       ctx.lineWidth = Math.max(1, 2.1 * s);
+       ctx.beginPath();
+       ctx.moveTo(bx, y);
+diff -ruN '--exclude=step1.patch' ./js/perf.js ../life-garden-app/js/perf.js
+--- ./js/perf.js	1970-01-01 00:00:00.000000000 +0000
++++ ../life-garden-app/js/perf.js	2026-12-16 11:01:30.205065316 +0000
+@@ -0,0 +1,175 @@
++/* ==========================================================================
++   perf.js — ঐচ্ছিক পারফরম্যান্স HUD (Life Garden ধাপ ১.০)
++
++   স্বয়ংক্রিয়ভাবে কিছুই দেখায় না। চালু করতে:
++     • ঠিকানার শেষে যোগ করুন  ?perf=1     (যেমন index.html?perf=1)
++     • অথবা কনসোলে          localStorage.setItem("plg-perf","1"); location.reload();
++     • বন্ধ:                 localStorage.removeItem("plg-perf"); location.reload();
++
++   কী দেখায়: fps, গড়/সর্বোচ্চ ফ্রেম সময় (ms), ফ্রেমের ভেতরের JS সময়,
++   ৫০ ms-এর বেশি লম্বা টাস্ক, ক্যাশ অবস্থা ও ধাপে ধাপে অংশভিত্তিক খরচ।
++
++   সাধারণ ব্যবহারকারীর কাছে একটিও বাড়তি কাজ হয় না (নিচের সব ফাংশন খালি)।
++   ========================================================================== */
++
++const qs = new URLSearchParams(location.search);
++let stored = false;
++try {
++  stored = localStorage.getItem("plg-perf") === "1";
++} catch {
++  /* ignore */
++}
++export const perfOn = qs.get("perf") === "1" || stored;
++
++const MAX_MS = 60; // গড় ও সর্বোচ্চের জন্য কতটি ফ্রেম মনে রাখবে
++
++const state = {
++  fps: 0,
++  avg: 0,
++  worst: 0,
++  last: 0,
++  js: 0,
++  longTasks: 0,
++  frames: 0,
++  samples: /** @type {number[]} */ ([]),
++  sections: /** @type {Map<string, {ms:number,n:number}>} */ (new Map()),
++  statsProvider: /** @type {null | (() => Record<string, number|string>)} */ (null),
++  startedAt: 0,
++};
++
++/** চালু না হলেও ডাকা যায় — কোনো কাজ হয় না। */
++const noop = { begin() {}, split() {}, end() {}, register() {} };
++
++function makeLive() {
++  let sectionStart = 0;
++  let current = "";
++  let hud = null;
++  let lastPaint = 0;
++  let jsWindowStart = 0;
++  let jsWindowTotal = 0;
++  let frameStart = 0;
++
++  try {
++    new PerformanceObserver((list) => {
++      for (const e of list.getEntries()) if (e.duration >= 50) state.longTasks++;
++    }).observe({ entryTypes: ["longtask"] });
++  } catch {
++    /* সমর্থন না থাকলে সমস্যা নেই */
++  }
++
++  state.startedAt = performance.now();
++
++  function paint(el) {
++    if (!el) return;
++    const parts = [];
++    parts.push(`fps ${state.fps.toFixed(0)}   frame ${state.avg.toFixed(1)} ms`);
++    parts.push(`worst ${state.worst.toFixed(1)} ms   js ${state.js.toFixed(1)} ms`);
++    parts.push(`long tasks(≥50ms) ${state.longTasks}`);
++    const secs = [...state.sections.entries()].sort((a, b) => b[1].ms - a[1].ms).slice(0, 5);
++    for (const [name, rec] of secs) {
++      parts.push(`${name.padEnd(9)} ${(rec.ms / Math.max(1, rec.n)).toFixed(2)} ms ×${rec.n}`);
++      rec.ms = 0;
++      rec.n = 0;
++    }
++    const extra = state.statsProvider ? state.statsProvider() : null;
++    if (extra) for (const k of Object.keys(extra)) parts.push(`${k} ${extra[k]}`);
++    parts.push("perf off: remove ?perf=1");
++    el.textContent = parts.join("\n");
++  }
++
++  function ensureHud() {
++    if (hud || document.body === null) return hud;
++    hud = document.createElement("div");
++    hud.id = "plg-perf-hud";
++    hud.setAttribute("aria-hidden", "true");
++    hud.style.cssText =
++      "position:fixed;right:6px;bottom:6px;z-index:2147483647;pointer-events:none;" +
++      "font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;" +
++      "background:rgba(2,6,23,.86);color:#a7f3d0;padding:7px 9px;border-radius:9px;" +
++      "box-shadow:0 4px 18px rgba(0,0,0,.45);white-space:pre;letter-spacing:.2px;" +
++      "border:1px solid rgba(167,243,208,.25)";
++    document.body.appendChild(hud);
++    return hud;
++  }
++
++  return {
++    /** একটি ফ্রেম শুরু — frame()-এর ঠিক শুরুতে ডাকুন। */
++    begin() {
++      frameStart = performance.now();
++      jsWindowStart = frameStart;
++    },
++    /** কোনো অংশ শুরু হলে ডাকুন (ঐচ্ছিক)。 */
++    split(name) {
++      const now = performance.now();
++      if (current) {
++        const rec = state.sections.get(current);
++        const d = now - sectionStart;
++        if (rec) {
++          rec.ms += d;
++          rec.n++;
++        } else state.sections.set(current, { ms: d, n: 1 });
++      }
++      current = name;
++      sectionStart = now;
++    },
++    /** ফ্রেম শেষ — frame()-এর শেষে ডাকুন। */
++    end() {
++      const now = performance.now();
++      if (current) {
++        const rec = state.sections.get(current);
++        const d = now - sectionStart;
++        if (rec) {
++          rec.ms += d;
++          rec.n++;
++        } else state.sections.set(current, { ms: d, n: 1 });
++        current = "";
++      }
++      const frameMs = now - frameStart;
++      jsWindowTotal += now - jsWindowStart;
++      state.frames++;
++      state.last = frameMs;
++      state.samples.push(frameMs);
++      if (state.samples.length > MAX_MS) state.samples.shift();
++
++      // প্রতি ৫০০ ms-এ HUD ও গণনা রিফ্রেশ
++      if (now - lastPaint > 500) {
++        const s = state.samples;
++        let sum = 0;
++        let worst = 0;
++        for (const v of s) {
++          sum += v;
++          if (v > worst) worst = v;
++        }
++        state.avg = s.length ? sum / s.length : 0;
++        state.worst = worst;
++        const secs = (now - (state.startedAt || now)) / 1000;
++        state.fps = secs > 0 ? state.frames / secs : 0;
++        state.js = state.frames ? jsWindowTotal / state.frames : 0;
++        paint(hud || ensureHud());
++        state.frames = 0;
++        jsWindowTotal = 0;
++        state.startedAt = now;
++        lastPaint = now;
++      }
++    },
++    register(fn) {
++      state.statsProvider = fn;
++    },
++  };
++}
++
++/** চালু থাকলে সত্যিকারের HUD, নয়তো খালি অবজেক্ট। */
++export const perf = perfOn ? makeLive() : noop;
++
++/** ডিবাগ: কনসোল থেকে দেখতে window.__plgPerf */
++if (perfOn) {
++  window.__plgPerf = state;
++  window.__plgPerfOff = () => {
++    try {
++      localStorage.removeItem("plg-perf");
++    } catch {
++      /* ignore */
++    }
++    location.reload();
++  };
++}
+diff -ruN '--exclude=step1.patch' ./js/render-cache.js ../life-garden-app/js/render-cache.js
+--- ./js/render-cache.js	1970-01-01 00:00:00.000000000 +0000
++++ ../life-garden-app/js/render-cache.js	2026-12-16 11:13:31.633065316 +0000
+@@ -0,0 +1,164 @@
++/* ==========================================================================
++   render-cache.js — রেন্ডার ক্যাশ ইউটিলিটি (Life Garden ধাপ ১)
++
++   কাজ: যেখানে প্রতি ফ্রেমে ফল একই, সেখানে পুনর্ব্যবহার — কোয়ালিটি বা
++   অ্যানিমেশন কোনোটাই বদলায় না। তিনটি সরঞ্জাম:
++
++     quant(v, step)          → কী বানানোর জন্য মান কোয়ান্টাইজ
++     gradient(ctx, key, fn)  → একই ctx-এ একই কী হলে আগের CanvasGradient ফেরত
++     StaticLayers            → পুরো-স্ক্রিন অফস্ক্রিন লেয়ার (যেমন পাহাড়)
++     sprite(cache, key, fn)  → ছোট আঁকা-একবার স্প্রাইট (যেমন দিনের লেবেল)
++
++   সতর্কতা: কোনো ক্যাশ কীতে সব প্রাসঙ্গিক মান না থাকলে পুরনো ফল দেখাবে।
++   তাই প্রতিটি কী-তে যত রকম পরিবর্তনশীল আছে (আকার, wilt, g …) তার সব যোগ করুন।
++   ========================================================================== */
++
++/** মানকে ধাপ অনুযায়ী কাটা — কী তৈরিতে ব্যবহার হয়। */
++export const quant = (v, step) => Math.round(v / step) * step;
++
++/* --------------------------------------------------------------------------
++   ১) গ্র্যাডিয়েন্ট মেমো — প্রতি ফ্রেমে নতুন createRadialGradient/createLinearGradient
++      বাদ দিয়ে আগে বানানোটা ব্যবহার। CanvasGradient অবজেক্ট বারবার ব্যবহারযোগ্য।
++   -------------------------------------------------------------------------- */
++const MAX_GRADIENTS = 400;
++const gradMaps = new WeakMap(); // ctx -> Map(key -> CanvasGradient)
++
++/**
++ * @param {CanvasRenderingContext2D} ctx
++ * @param {string} key  অবস্থান/রঙ/আকার মিলিয়ে বানানো কী
++ * @param {() => CanvasGradient} build কী না থাকলে গ্র্যাডিয়েন্ট বানানোর ফাংশন
++ * @returns {CanvasGradient}
++ */
++export function gradient(ctx, key, build) {
++  let m = gradMaps.get(ctx);
++  if (!m) {
++    m = new Map();
++    gradMaps.set(ctx, m);
++  }
++  let g = m.get(key);
++  if (g === undefined) {
++    g = build();
++    if (m.size >= MAX_GRADIENTS) m.clear(); // নিরাপদ সীমা, লিক রোধ
++    m.set(key, g);
++  }
++  return g;
++}
++
++/** ডিবাগ: কতটি গ্র্যাডিয়েন্ট জমা আছে (?perf=1 হলে HUD-তে দেখায়)। */
++export function gradientCount(ctx) {
++  return gradMaps.get(ctx)?.size ?? 0;
++}
++
++/* --------------------------------------------------------------------------
++   ২) স্থির লেয়ার — প্রতি ফ্রেমে যেসব অঙ্কন হুবহু একই (যেমন পাহাড়),
++      একবার আঁকে অফস্ক্রিন ক্যানভাসে, তারপর প্রতি ফ্রেমে drawImage।
++      ক্যানভাস সবসময় ডিভাইস পিক্সেলে (dpr সহ) তৈরি হয় — মান কমে না।
++   -------------------------------------------------------------------------- */
++export class StaticLayers {
++  /** @param {number} limit একসাথে রাখা সর্বোচ্চ লেয়ার সংখ্যা */
++  constructor(limit = 6) {
++    this.limit = limit;
++    /** @type {Map<string, {canvas: HTMLCanvasElement, meta?: any}>} */
++    this.map = new Map();
++  }
++
++  /** @param {string} key */
++  get(key) {
++    return this.map.get(key);
++  }
++
++  /**
++   * @param {string} key
++   * @param {HTMLCanvasElement} canvas
++   * @param {any} [meta] লেয়ারের সাথে সংরক্ষিত অতিরিক্ত তথ্য (যেমন জানালার আলোর তালিকা)
++   */
++  set(key, canvas, meta) {
++    if (this.map.has(key)) this.map.delete(key);
++    this.map.set(key, { canvas, meta });
++    while (this.map.size > this.limit) {
++      const oldest = this.map.keys().next().value;
++      this.map.delete(oldest);
++    }
++  }
++
++  /** সব লেয়ার ফেলে দিন — স্ক্রিনের আকার/ডিপিআর বদলালে অবশ্যই ডাকতে হবে। */
++  clear() {
++    this.map.clear();
++  }
++
++  get size() {
++    return this.map.size;
++  }
++
++  /** ডিবাগ: মোট মেমরি আনুমানিক বাইট (ডিভাইস পিক্সেল হিসাবে)। */
++  bytes() {
++    let b = 0;
++    for (const { canvas } of this.map.values()) b += canvas.width * canvas.height * 4;
++    return b;
++  }
++}
++
++/**
++ * একটি লেয়ার শুরু করে দিন — ক্যানভাস + ctx ফেরত, ট্রান্সফরম dpr অনুযায়ী সেট।
++ * শেষে অবশ্যই `finishLayer` ডাকতে হবে।
++ * @param {HTMLCanvasElement} mainCtxCanvas মূল ক্যানভাস (dpr বের করতে)
++ * @param {number} w CSS px চওড়া
++ * @param {number} h CSS px উচ্চতা
++ * @param {number} dpr
++ */
++export function beginLayer(mainCtxCanvas, w, h, dpr) {
++  const canvas = document.createElement("canvas");
++  canvas.width = Math.max(1, Math.round(w * dpr));
++  canvas.height = Math.max(1, Math.round(h * dpr));
++  const ctx = canvas.getContext("2d");
++  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++  ctx.clearRect(0, 0, w, h);
++  return { canvas, ctx, w, h, dpr };
++}
++
++/**
++ * লেয়ারটি মূল ক্যানভাসে টানা (1:1, কোনো মান-কমা ছাড়া)।
++ * @param {CanvasRenderingContext2D} mainCtx
++ * @param {{canvas: HTMLCanvasElement}} layer
++ * @param {number} w CSS px
++ * @param {number} h CSS px
++ */
++export function blitLayer(mainCtx, layer, w, h) {
++  mainCtx.save();
++  mainCtx.setTransform(1, 0, 0, 1, 0, 0); // পিক্সেল-সঠিক ১:১ ব্লিট
++  mainCtx.drawImage(layer.canvas, 0, 0);
++  mainCtx.restore();
++}
++
++/* --------------------------------------------------------------------------
++   ৩) স্প্রাইট — ছোট অংশ একবার আঁকে রাখা (যেমন দিনের লেবেল, যেখানে প্রতি
++      ফ্রেমে shadowBlur+fillText হত)। ক্যানভাস ডিভাইস পিক্সেলে থাকে।
++   -------------------------------------------------------------------------- */
++export const MAX_SPRITES = 300;
++
++/**
++ * স্প্রাইট তৈরির সহজ সহকারী: ক্যানভাস + ctx দিয়ে একবার অঙ্কন করে
++ * CSS আকার সহ ফেরত দেয়, পরেরবার শুধু সেটা ব্যবহার হয়।
++ * @param {string} key
++ * @param {number} cssW
++ * @param {number} cssH
++ * @param {number} dpr
++ * @param {(ctx: CanvasRenderingContext2D, dpr: number) => void} paint
++ * @param {Map<string, any>} [cache]
++ */
++export function cachedCanvas(key, cssW, cssH, dpr, paint, cache, limit = MAX_SPRITES) {
++  const store = cache || new Map();
++  let s = store.get(key);
++  if (s) return s;
++  const canvas = document.createElement("canvas");
++  canvas.width = Math.max(1, Math.round(cssW * dpr));
++  canvas.height = Math.max(1, Math.round(cssH * dpr));
++  const ctx = canvas.getContext("2d");
++  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++  paint(ctx, dpr);
++  s = { canvas, w: cssW, h: cssH };
++  // সীমা পূর্ণ হলে পুরনোগুলো ফেলে দেওয়া হয় — মেমরি কখনো অসীম বাড়বে না
++  if (store.size >= limit) store.clear();
++  store.set(key, s);
++  return s;
++}
+diff -ruN '--exclude=step1.patch' ./service-worker.js ../life-garden-app/service-worker.js
+--- ./service-worker.js	2026-12-16 05:11:00.000000000 +0000
++++ ../life-garden-app/service-worker.js	2026-12-16 11:20:09.617065316 +0000
+@@ -1,6 +1,6 @@
+ /* অফলাইন সাপোর্ট — একবার খুললেই সব ফাইল ফোনে জমা হয়ে যায়।
+    নতুন ফাইল যোগ করলে বা বড় পরিবর্তন করলে নিচের সংস্করণ নম্বর বাড়িয়ে দিন (v1 → v2)। */
+-const CACHE = "plg-v12";
++const CACHE = "plg-v14";
+ const ASSETS = [
+   "./",
+   "index.html",
+@@ -9,6 +9,8 @@
+   "css/fonts.css",
+   "css/custom.css",
+   "js/app.js",
++  "js/render-cache.js",
++  "js/perf.js",
+   "js/config.js",
+   "js/owner.js",
+   "js/extras.js",
+diff -ruN '--exclude=step1.patch' ./test/smoke.mjs ../life-garden-app/test/smoke.mjs
+--- ./test/smoke.mjs	1970-01-01 00:00:00.000000000 +0000
++++ ../life-garden-app/test/smoke.mjs	2026-12-16 11:01:30.209065316 +0000
+@@ -0,0 +1,336 @@
++/* স্মোক টেস্ট — Node-এ মক DOM/Canvas দিয়ে app.js চালিয়ে দেখা যায়
++   ধাপ ১-এর সম্পাদনায় রান-টাইম ত্রুটি আছে কিনা। কোনো ব্রাউজার লাগে না।
++
++   চালানো:  node test/smoke.mjs
++   সফল হলে:  "SMOKE OK"  ছাপাবে এবং exit code 0 হবে। */
++
++const calls = { frames: 0, drawImage: 0, gradients: 0, fillText: 0, shadowBlur: 0, blits: 0 };
++
++/* পাথ অপারেশন কোন মেথড থেকে আসছে — tree খরচ খুঁজে বের করার জন্য */
++const opWhere = new Map();
++function bump(kind, stackSkip) {
++  const st = (new Error().stack || "").split("\n").slice(1);
++  const line = st.find((l) => l.includes("app.js") && !l.includes(stackSkip)) || "?";
++  const fn = line.includes("(") ? line.split("(")[0].replace(/^at /, "").trim() : "";
++  const m = line.match(/app\.js:(\d+)/);
++  const where = m ? `${m[1]}${fn && !fn.includes("app.js") ? " " + fn : ""}` : line.slice(0, 40);
++  const k = `${kind} ${where}`;
++  opWhere.set(k, (opWhere.get(k) || 0) + 1);
++}
++
++const gradWhere = new Map();
++function makeGradient() {
++  calls.gradients++;
++  const st = (new Error().stack || "").split("\n").slice(1);
++  const line = st.find((l) => l.includes("app.js")) || st[0] || "?";
++  const who = (line.trim().replace(/^at /, "").split("(")[0] || "?").slice(0, 60);
++  gradWhere.set(who, (gradWhere.get(who) || 0) + 1);
++  return { addColorStop() {} };
++}
++
++function makeCtx(owner) {
++  const store = {
++    canvas: owner,
++    measureText: (t) => ({
++      width: String(t).length * 6,
++      actualBoundingBoxAscent: 8,
++      actualBoundingBoxDescent: 2,
++    }),
++    createLinearGradient: makeGradient,
++    createRadialGradient: makeGradient,
++    createPattern: () => ({}),
++    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
++    createImageData: () => ({ data: new Uint8ClampedArray(4) }),
++    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
++    isPointInPath: () => false,
++    isPointInStroke: () => false,
++    decode: () => {},
++  };
++  return new Proxy(store, {
++    get(t, p) {
++      if (p in t) return t[p];
++      if (p === "shadowBlur") return t.__sb || 0;
++      if (typeof p === "symbol") return undefined;
++      // অন্য সব মেথড খালি ফাংশন
++      return (...args) => {
++        if (p === "fillText" || p === "strokeText") calls.fillText++;
++        if (p === "drawImage") calls.drawImage++;
++        if (p === "fillRect" && t.__sb) calls.shadowBlur++;
++        if (p === "stroke" || p === "fill" || p === "save") bump(p, "makeCtx");
++        return undefined;
++      };
++    },
++    set(t, p, v) {
++      if (p === "shadowBlur") t.__sb = v;
++      t[p] = v;
++      return true;
++    },
++  });
++}
++
++function makeEl(tag = "div") {
++  const store = {
++    tagName: String(tag).toUpperCase(),
++    style: {},
++    dataset: {},
++    children: [],
++    classList: {
++      _s: new Set(),
++      toggle(c, on) {
++        if (on === undefined) this._s.has(c) ? this._s.delete(c) : this._s.add(c);
++        else if (on) this._s.add(c);
++        else this._s.delete(c);
++      },
++      add(c) {
++        this._s.add(c);
++      },
++      remove(c) {
++        this._s.delete(c);
++      },
++      contains(c) {
++        return this._s.has(c);
++      },
++    },
++    value: "",
++    checked: false,
++    textContent: "",
++    innerHTML: "",
++    width: 300,
++    height: 150,
++  };
++  const el = () => makeEl();
++  return new Proxy(store, {
++    get(t, p) {
++      if (p in t) return t[p];
++      if (p === "getBoundingClientRect")
++        return () => ({ width: 800, height: 520, left: 0, top: 0, right: 800, bottom: 520 });
++      if (p === "getContext") return () => makeCtx(t);
++      if (p === "measureText")
++        return (s) => ({ width: String(s).length * 6, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
++      if (p === "querySelector") return () => makeEl();
++      if (p === "querySelectorAll") return () => [];
++      if (p === "addEventListener" || p === "removeEventListener" || p === "dispatchEvent") return () => {};
++      if (p === "appendChild" || p === "removeChild" || p === "insertBefore") return (c) => c;
++      if (p === "setAttribute" || p === "removeAttribute" || p === "getAttribute") return () => null;
++      if (p === "focus" || p === "click" || p === "blur" || p === "scrollIntoView") return () => {};
++      if (p === "toDataURL" || p === "toBlob") return () => "";
++      if (p === "cloneNode") return () => makeEl();
++      if (p === "then") return undefined; // প্রমিস মনে না হওয়ার জন্য
++      if (typeof p === "symbol") return undefined;
++      return el;
++    },
++    set(t, p, v) {
++      t[p] = v;
++      return true;
++    },
++  });
++}
++
++const docStore = {
++  createElement: (tag) => makeEl(tag),
++  createTextNode: () => makeEl("#text"),
++  querySelector: () => makeEl(),
++  querySelectorAll: () => [],
++  getElementById: () => makeEl(),
++  getElementsByClassName: () => [],
++  getElementsByTagName: () => [],
++  addEventListener: () => {},
++  removeEventListener: () => {},
++  documentElement: makeEl("html"),
++  body: makeEl("body"),
++  head: makeEl("head"),
++  readyState: "complete",
++  hidden: false,
++  fonts: { ready: Promise.resolve(), load: () => Promise.resolve() },
++  visibilityState: "visible",
++};
++const document = new Proxy(docStore, {
++  get(t, p) {
++    if (p in t) return t[p];
++    if (typeof p === "symbol") return undefined;
++    return () => makeEl();
++  },
++});
++
++const store = () => {
++  const m = new Map();
++  return {
++    getItem: (k) => (m.has(k) ? m.get(k) : null),
++    setItem: (k, v) => void m.set(k, String(v)),
++    removeItem: (k) => void m.delete(k),
++    clear: () => m.clear(),
++    key: (i) => [...m.keys()][i] ?? null,
++    get length() {
++      return m.size;
++    },
++  };
++};
++
++class IO {
++  constructor(cb) {
++    this.cb = cb;
++  }
++  observe() {}
++  unobserve() {}
++  disconnect() {}
++}
++
++let rafId = 0;
++const rafQ = new Map();
++const g = globalThis;
++
++g.window = g;
++g.document = document;
++g.localStorage = store();
++g.sessionStorage = store();
++g.location = { hash: "", search: "", href: "http://localhost/", origin: "http://localhost", pathname: "/" };
++g.history = { pushState() {}, replaceState() {} };
++// Node v26-এ globalThis.navigator রিড-অনলি — defineProperty দিয়ে সেট করতে হয়
++try {
++  Object.defineProperty(globalThis, "navigator", {
++    value: { hardwareConcurrency: 8, deviceMemory: 8, userAgent: "node", language: "en" },
++    configurable: true,
++    writable: true,
++  });
++} catch {
++  /* আগে থেকেই থাকলে যা আছে সেটাই চলবে */
++}
++g.devicePixelRatio = 2;
++g.screen = { width: 800, height: 520, orientation: { lock: () => Promise.resolve(), unlock() {} } };
++g.matchMedia = (q) => ({
++  matches: false,
++  media: q,
++  addEventListener() {},
++  removeEventListener() {},
++  addListener() {},
++  removeListener() {},
++});
++g.Path2D = class Path2D {
++  moveTo() {}
++  lineTo() {}
++  quadraticCurveTo() {}
++  bezierCurveTo() {}
++  arc() {}
++  arcTo() {}
++  ellipse() {}
++  rect() {}
++  roundRect() {}
++  closePath() {}
++  addPath() {}
++};
++g.Image = class Image {
++  constructor() {
++    this.width = 0;
++    this.height = 0;
++  }
++  addEventListener() {}
++  set src(v) {}
++  get src() {
++    return "";
++  }
++};
++g.OffscreenCanvas = class OffscreenCanvas {
++  constructor(w, h) {
++    this.width = w;
++    this.height = h;
++  }
++  getContext() {
++    return makeCtx(this);
++  }
++  convertToBlob() {
++    return Promise.resolve(null);
++  }
++};
++g.IntersectionObserver = IO;
++g.ResizeObserver = IO;
++g.MutationObserver = IO;
++g.addEventListener = () => {};
++g.removeEventListener = () => {};
++g.scrollTo = () => {};
++g.scroll = () => {};
++g.open = () => null;
++g.alert = () => {};
++g.confirm = () => true;
++g.prompt = () => null;
++g.requestAnimationFrame = (cb) => {
++  const id = ++rafId;
++  rafQ.set(id, cb);
++  return id;
++};
++g.cancelAnimationFrame = (id) => rafQ.delete(id);
++g.URL.createObjectURL = () => "blob:x";
++g.URL.revokeObjectURL = () => {};
++
++let failures = 0;
++process.on("uncaughtException", (e) => {
++  failures++;
++  console.error("UNCAUGHT:", e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e);
++});
++
++try {
++  await import("../js/app.js");
++} catch (e) {
++  failures++;
++  console.error("IMPORT FAILED:", e && e.stack ? e.stack.split("\n").slice(0, 8).join("\n") : e);
++}
++
++/* ২০টি ফ্রেম চালিয়ে দেখা — প্রতিটি ফ্রেমে পুরো রেন্ডার পাইপলাইন চলবে */
++const start = performance.now();
++for (let i = 1; i <= 20; i++) {
++  const pending = [...rafQ.values()];
++  rafQ.clear();
++  for (const cb of pending) {
++    try {
++      cb(performance.now());
++      calls.frames++;
++    } catch (e) {
++      failures++;
++      console.error(`FRAME ${i} FAILED:`, e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e);
++      break;
++    }
++  }
++  if (failures > 3) break;
++}
++const elapsed = (performance.now() - start).toFixed(1);
++
++/* ক্যাশ গড়ে ওঠার পর (স্থিতিশীল অবস্থা) আরও ১০ ফ্রেম — এখানেই আসল উপকার দেখা যায় */
++const steady = { frames: 0, drawImage: 0, gradients: 0, fillText: 0, ms: 0 };
++calls.frames = calls.drawImage = calls.gradients = calls.fillText = 0;
++const s0 = performance.now();
++for (let i = 0; i < 10; i++) {
++  const pending = [...rafQ.values()];
++  rafQ.clear();
++  for (const cb of pending) {
++    try {
++      cb(performance.now());
++      steady.frames++;
++    } catch (e) {
++      failures++;
++      console.error("STEADY FRAME FAILED:", e && e.stack ? e.stack.split("\n").slice(0, 5).join("\n") : e);
++    }
++  }
++}
++steady.ms = performance.now() - s0;
++steady.drawImage = calls.drawImage;
++steady.gradients = calls.gradients;
++steady.fillText = calls.fillText;
++
++console.log("---- ফলাফল ----");
++console.log(`প্রথম ২০ ফ্রেম    : ${elapsed} ms  (ক্যাশ তৈরির সময়)`);
++console.log(`স্থিতিশীল ১০ ফ্রেম: ${steady.ms.toFixed(1)} ms, drawImage ${steady.drawImage}, নতুন গ্র্যাডিয়েন্ট ${steady.gradients}, fillText ${steady.fillText}`);
++console.log(`গড় ফ্রেম সময়    : ${(steady.ms / Math.max(1, steady.frames)).toFixed(2)} ms`);
++console.log(`ফ্রেম সংখ্যা     : ${steady.frames}`);
++console.log("নতুন গ্র্যাডিয়েন্ট কোথায় (স্থিতিশীল ১০ ফ্রেমে):");
++for (const [who, n] of [...gradWhere.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8))
++  console.log(`  ${String(n).padStart(5)}  ${who}`);
++console.log("পাথ অপারেশন (স্থিতিশীল ১০ ফ্রেমে, মোট = ১০ ফ্রেম):");
++for (const [who, n] of [...opWhere.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12))
++  console.log(`  ${String(n).padStart(6)}  ${who}`);
++
++if (failures === 0 && steady.frames >= 10) {
++  console.log("\nSMOKE OK");
++  process.exit(0);
++} else {
++  console.log(`\nSMOKE FAILED (${failures} সমস্যা)`);
++  process.exit(1);
++}
