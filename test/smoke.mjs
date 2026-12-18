@@ -4,28 +4,16 @@
    চালানো:  node test/smoke.mjs
    সফল হলে:  "SMOKE OK"  ছাপাবে এবং exit code 0 হবে। */
 
-const calls = {
-  frames: 0,
-  drawImage: 0,
-  gradients: 0,
-  fillText: 0,
-  shadowBlur: 0,
-  blits: 0,
-};
+const calls = { frames: 0, drawImage: 0, gradients: 0, fillText: 0, shadowBlur: 0, blits: 0 };
 
 /* পাথ অপারেশন কোন মেথড থেকে আসছে — tree খরচ খুঁজে বের করার জন্য */
 const opWhere = new Map();
 function bump(kind, stackSkip) {
   const st = (new Error().stack || "").split("\n").slice(1);
-  const line =
-    st.find((l) => l.includes("app.js") && !l.includes(stackSkip)) || "?";
-  const fn = line.includes("(")
-    ? line.split("(")[0].replace(/^at /, "").trim()
-    : "";
+  const line = st.find((l) => l.includes("app.js") && !l.includes(stackSkip)) || "?";
+  const fn = line.includes("(") ? line.split("(")[0].replace(/^at /, "").trim() : "";
   const m = line.match(/app\.js:(\d+)/);
-  const where = m
-    ? `${m[1]}${fn && !fn.includes("app.js") ? " " + fn : ""}`
-    : line.slice(0, 40);
+  const where = m ? `${m[1]}${fn && !fn.includes("app.js") ? " " + fn : ""}` : line.slice(0, 40);
   const k = `${kind} ${where}`;
   opWhere.set(k, (opWhere.get(k) || 0) + 1);
 }
@@ -35,10 +23,7 @@ function makeGradient() {
   calls.gradients++;
   const st = (new Error().stack || "").split("\n").slice(1);
   const line = st.find((l) => l.includes("app.js")) || st[0] || "?";
-  const who = (line.trim().replace(/^at /, "").split("(")[0] || "?").slice(
-    0,
-    60,
-  );
+  const who = (line.trim().replace(/^at /, "").split("(")[0] || "?").slice(0, 60);
   gradWhere.set(who, (gradWhere.get(who) || 0) + 1);
   return { addColorStop() {} };
 }
@@ -92,8 +77,7 @@ function makeEl(tag = "div") {
     classList: {
       _s: new Set(),
       toggle(c, on) {
-        if (on === undefined)
-          this._s.has(c) ? this._s.delete(c) : this._s.add(c);
+        if (on === undefined) this._s.has(c) ? this._s.delete(c) : this._s.add(c);
         else if (on) this._s.add(c);
         else this._s.delete(c);
       },
@@ -119,44 +103,16 @@ function makeEl(tag = "div") {
     get(t, p) {
       if (p in t) return t[p];
       if (p === "getBoundingClientRect")
-        return () => ({
-          width: 800,
-          height: 520,
-          left: 0,
-          top: 0,
-          right: 800,
-          bottom: 520,
-        });
+        return () => ({ width: 800, height: 520, left: 0, top: 0, right: 800, bottom: 520 });
       if (p === "getContext") return () => makeCtx(t);
       if (p === "measureText")
-        return (s) => ({
-          width: String(s).length * 6,
-          actualBoundingBoxAscent: 8,
-          actualBoundingBoxDescent: 2,
-        });
+        return (s) => ({ width: String(s).length * 6, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
       if (p === "querySelector") return () => makeEl();
       if (p === "querySelectorAll") return () => [];
-      if (
-        p === "addEventListener" ||
-        p === "removeEventListener" ||
-        p === "dispatchEvent"
-      )
-        return () => {};
-      if (p === "appendChild" || p === "removeChild" || p === "insertBefore")
-        return (c) => c;
-      if (
-        p === "setAttribute" ||
-        p === "removeAttribute" ||
-        p === "getAttribute"
-      )
-        return () => null;
-      if (
-        p === "focus" ||
-        p === "click" ||
-        p === "blur" ||
-        p === "scrollIntoView"
-      )
-        return () => {};
+      if (p === "addEventListener" || p === "removeEventListener" || p === "dispatchEvent") return () => {};
+      if (p === "appendChild" || p === "removeChild" || p === "insertBefore") return (c) => c;
+      if (p === "setAttribute" || p === "removeAttribute" || p === "getAttribute") return () => null;
+      if (p === "focus" || p === "click" || p === "blur" || p === "scrollIntoView") return () => {};
       if (p === "toDataURL" || p === "toBlob") return () => "";
       if (p === "cloneNode") return () => makeEl();
       if (p === "then") return undefined; // প্রমিস মনে না হওয়ার জন্য
@@ -227,23 +183,12 @@ g.window = g;
 g.document = document;
 g.localStorage = store();
 g.sessionStorage = store();
-g.location = {
-  hash: "",
-  search: "",
-  href: "http://localhost/",
-  origin: "http://localhost",
-  pathname: "/",
-};
+g.location = { hash: "", search: "", href: "http://localhost/", origin: "http://localhost", pathname: "/" };
 g.history = { pushState() {}, replaceState() {} };
 // Node v26-এ globalThis.navigator রিড-অনলি — defineProperty দিয়ে সেট করতে হয়
 try {
   Object.defineProperty(globalThis, "navigator", {
-    value: {
-      hardwareConcurrency: 8,
-      deviceMemory: 8,
-      userAgent: "node",
-      language: "en",
-    },
+    value: { hardwareConcurrency: 8, deviceMemory: 8, userAgent: "node", language: "en" },
     configurable: true,
     writable: true,
   });
@@ -251,11 +196,7 @@ try {
   /* আগে থেকেই থাকলে যা আছে সেটাই চলবে */
 }
 g.devicePixelRatio = 2;
-g.screen = {
-  width: 800,
-  height: 520,
-  orientation: { lock: () => Promise.resolve(), unlock() {} },
-};
+g.screen = { width: 800, height: 520, orientation: { lock: () => Promise.resolve(), unlock() {} } };
 g.matchMedia = (q) => ({
   matches: false,
   media: q,
@@ -323,20 +264,14 @@ g.URL.revokeObjectURL = () => {};
 let failures = 0;
 process.on("uncaughtException", (e) => {
   failures++;
-  console.error(
-    "UNCAUGHT:",
-    e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e,
-  );
+  console.error("UNCAUGHT:", e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e);
 });
 
 try {
   await import("../js/app.js");
 } catch (e) {
   failures++;
-  console.error(
-    "IMPORT FAILED:",
-    e && e.stack ? e.stack.split("\n").slice(0, 8).join("\n") : e,
-  );
+  console.error("IMPORT FAILED:", e && e.stack ? e.stack.split("\n").slice(0, 8).join("\n") : e);
 }
 
 /* ২০টি ফ্রেম চালিয়ে দেখা — প্রতিটি ফ্রেমে পুরো রেন্ডার পাইপলাইন চলবে */
@@ -350,10 +285,7 @@ for (let i = 1; i <= 20; i++) {
       calls.frames++;
     } catch (e) {
       failures++;
-      console.error(
-        `FRAME ${i} FAILED:`,
-        e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e,
-      );
+      console.error(`FRAME ${i} FAILED:`, e && e.stack ? e.stack.split("\n").slice(0, 6).join("\n") : e);
       break;
     }
   }
@@ -374,10 +306,7 @@ for (let i = 0; i < 10; i++) {
       steady.frames++;
     } catch (e) {
       failures++;
-      console.error(
-        "STEADY FRAME FAILED:",
-        e && e.stack ? e.stack.split("\n").slice(0, 5).join("\n") : e,
-      );
+      console.error("STEADY FRAME FAILED:", e && e.stack ? e.stack.split("\n").slice(0, 5).join("\n") : e);
     }
   }
 }
@@ -388,23 +317,59 @@ steady.fillText = calls.fillText;
 
 console.log("---- ফলাফল ----");
 console.log(`প্রথম ২০ ফ্রেম    : ${elapsed} ms  (ক্যাশ তৈরির সময়)`);
-console.log(
-  `স্থিতিশীল ১০ ফ্রেম: ${steady.ms.toFixed(1)} ms, drawImage ${steady.drawImage}, নতুন গ্র্যাডিয়েন্ট ${steady.gradients}, fillText ${steady.fillText}`,
-);
-console.log(
-  `গড় ফ্রেম সময়    : ${(steady.ms / Math.max(1, steady.frames)).toFixed(2)} ms`,
-);
+console.log(`স্থিতিশীল ১০ ফ্রেম: ${steady.ms.toFixed(1)} ms, drawImage ${steady.drawImage}, নতুন গ্র্যাডিয়েন্ট ${steady.gradients}, fillText ${steady.fillText}`);
+console.log(`গড় ফ্রেম সময়    : ${(steady.ms / Math.max(1, steady.frames)).toFixed(2)} ms`);
 console.log(`ফ্রেম সংখ্যা     : ${steady.frames}`);
 console.log("নতুন গ্র্যাডিয়েন্ট কোথায় (স্থিতিশীল ১০ ফ্রেমে):");
-for (const [who, n] of [...gradWhere.entries()]
-  .sort((a, b) => b[1] - a[1])
-  .slice(0, 8))
+for (const [who, n] of [...gradWhere.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8))
   console.log(`  ${String(n).padStart(5)}  ${who}`);
 console.log("পাথ অপারেশন (স্থিতিশীল ১০ ফ্রেমে, মোট = ১০ ফ্রেম):");
-for (const [who, n] of [...opWhere.entries()]
-  .sort((a, b) => b[1] - a[1])
-  .slice(0, 12))
+for (const [who, n] of [...opWhere.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12))
   console.log(`  ${String(n).padStart(6)}  ${who}`);
+
+/* ------------------------------------------------------------------
+   রিগ্রেশন: প্রাণীর ড্রয়িং মডিউল (render/animals/livestock.js) সরাসরি
+   চালিয়ে দেখা — এখানে `this` হারালে মূল অ্যাপে রাতে শেয়াল/গন্ধগোকুল
+   আঁকার সময় TypeError হতো। আগে এই পাথ মিস হয়ে গিয়েছিল।
+   ------------------------------------------------------------------ */
+try {
+  const { drawFox, drawCivet, drawNightAnimals, drawCows, drawGoats, drawHens, drawDucks } =
+    await import("../js/render/animals/livestock.js");
+  const { spawnAnimals } = await import("../js/data/animals.js");
+  const an = spawnAnimals();
+  const stub = {
+    ctx: makeCtx(null),
+    w: 800,
+    h: 520,
+    hz: 244,
+    sc: 1,
+    t: 1.5,
+    wilt: 0.4,
+    nightLv: 1,
+    eyeGlows: [],
+    ducks: an.ducks,
+    cows: an.cows,
+    goats: an.goats,
+    hens: an.hens,
+    nocturnals: an.nocturnals,
+    _sortBufs: { cows: [], goats: [], hens: [], night: [] },
+  };
+  // প্রতিটি রাত-প্রাণী আলাদাওভাবে + পুরো ড্রয় মেথড চালানো
+  for (const a of stub.nocturnals) {
+    const fn = a.kind === "fox" ? drawFox : drawCivet;
+    const eye = fn(stub, a, 1, 0.3, 0.5, true);
+    if (!Array.isArray(eye) || eye.length < 2) throw new Error(`${a.kind} চোখের স্থান ফেরায়নি`);
+  }
+  drawNightAnimals(stub);
+  drawCows(stub);
+  drawGoats(stub);
+  drawHens(stub);
+  drawDucks(stub, 100, 60);
+  console.log("প্রাণীর ড্রয়িং মডিউল: সরাসরি কল সফল ✅ (কোনো `this` ত্রুটি নেই)");
+} catch (e) {
+  failures++;
+  console.error("ANIMALS FAILED:", e && e.stack ? e.stack.split("\n").slice(0, 5).join("\n") : e);
+}
 
 if (failures === 0 && steady.frames >= 10) {
   console.log("\nSMOKE OK");

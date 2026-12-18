@@ -1,7 +1,15 @@
 {
   "name": "personal-life-garden",
   "version": "1.0.0",
+  "description": "Offline-first PWA village garden — Vanilla JS ES Modules + Canvas 2D + Service Worker",
   "scripts": {
+    "check": "node test/check.mjs",
+    "smoke": "node test/smoke.mjs",
+    "reports": "node test/reports.mjs",
+    "sync-guard": "node test/sync-guard.mjs",
+    "roundtrip": "node test/roundtrip.mjs",
+    "test": "npm run check && npm run smoke && npm run reports && npm run sync-guard && npm run roundtrip",
+    "build": "npm run test",
     "build:css": "tailwindcss -i ./src/input.css -o ./css/tailwind.css --minify",
     "watch:css": "tailwindcss -i ./src/input.css -o ./css/tailwind.css --watch"
   },

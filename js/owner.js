@@ -1,20 +1,22 @@
 /* owner.js — শুধু মালিকের জন্য ক্লাউড সিঙ্ক (বাকিদের জন্য কিছুই লোড হয় না) */
-const SDK = "https://www.gstatic.com/firebasejs/13.2.0/";
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyA7v66WEJHsP0l8cB1eoSmejaAcIp3YEdE",
-  authDomain: "muktadir-s-life-garden.firebaseapp.com",
-  projectId: "muktadir-s-life-garden",
-  storageBucket: "muktadir-s-life-garden.firebasestorage.app",
-  messagingSenderId: "102559285775",
-  appId: "1:102559285775:web:a618a7ee7ac7051822d97a",
-};
+/* ধাপ ৩: কনফিগ ও ওনার-গার্ড এখন আলাদা মডিউলে। সাধারণ ভিজিটরের ক্ষেত্রে
+   এখান থেকে শুধু পারিবারিক কনস্ট্যান্ট আসে — Firebase SDK কখনো লোড হয় না,
+   কারণ `loadFirebaseSdk()` প্রথমেই `canSync()` পরীক্ষা করে। */
+import {
+  FIREBASE_CONFIG,
+  loadFirebaseSdk,
+  canSync,
+  ensureDeviceId,
+  SYNC_KEYS,
+} from "./sync/firebase-config.js";
+import { DATA_KEYS } from "./core/keys.js";
 
-const KEYS = ["plg-data-v1", "plg-profile-v1"];
+const KEYS = [DATA_KEYS.data, DATA_KEYS.profile];
 const K = {
-  hint: "plg-owner-hint",
-  ts: "plg-local-ts",
-  linked: "plg-cloud-linked",
-  dev: "plg-device-id",
+  hint: SYNC_KEYS.hint,
+  ts: SYNC_KEYS.ownerTs,
+  linked: SYNC_KEYS.ownerLinked,
+  dev: SYNC_KEYS.dev,
 };
 
 const ls = localStorage;
@@ -33,11 +35,7 @@ let panel = null,
   badgeEl = null,
   msg = "";
 
-let deviceId = ls.getItem(K.dev);
-if (!deviceId) {
-  deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  rawSet.call(ls, K.dev, deviceId);
-}
+const deviceId = ensureDeviceId();
 
 const hasLocal = () => KEYS.some((k) => ls.getItem(k));
 const docRef = () => fb.doc(db, "users", user.uid, "state", "main");
@@ -159,15 +157,14 @@ async function deny() {
   render();
 }
 
-/* ---------- Firebase চালু ---------- */
-function init() {
+/* ---------- Firebase চালু ----------
+   interactive = true  → গোপন জেসচারে খোলা প্যানেল থেকে (নতুন ডিভাইসে সাইন-ইন);
+                         তখন owner-hint এখনো নেই, তাই শুধু কনফিগ যাচাই হয়।
+   interactive = false → পেজ লোডের অটো-সিঙ্ক; কলকারী আগেই canSync() পরীক্ষা করেছে। */
+function init(interactive = false) {
   return (ready ||= (async () => {
-    const [a, b, c] = await Promise.all([
-      import(SDK + "firebase-app.js"),
-      import(SDK + "firebase-auth.js"),
-      import(SDK + "firebase-firestore.js"),
-    ]);
-    fb = { ...a, ...b, ...c };
+    // ধাপ ৩: একমাত্র স্থান যেখানে বাইরের কোড লোড হয়
+    fb = await loadFirebaseSdk({ interactive });
     app = fb.initializeApp(FIREBASE_CONFIG);
     auth = fb.getAuth(app);
     try {
@@ -259,9 +256,10 @@ function openPanel() {
   });
   document.body.appendChild(panel);
   render();
-  init()
+  init(true) // ← ইন্টার‌্যাক্টিভ: নতুন ডিভাইসে সাইন-ইনের জন্য SDK লোড করা যায়
     .then(render)
     .catch(() => {
+      ready = null; // আবার চাপলে নতু করে চেষ্টা হবে (অফলাইন/নেটওয়ার্ক ত্রুটির জন্য)
       msg =
         "Firebase failed to load. Please check your internet connection and try again.";
       render();
@@ -344,8 +342,9 @@ document.addEventListener("click", (e) => {
   }
 });
 
-/* আগে মালিক হিসেবে ঢুকে থাকলে নিজে থেকেই সিঙ্ক চালু */
-if (ls.getItem(K.hint)) {
+/* আগে মালিক হিসেবে ঢুকে থাকলে নিজে থেকেই সিঙ্ক চালু
+   ধাপ ৩: একটিমাত্র গার্ড — ওনার ডিভাইস ও কনফিগসম্পূর্ণ না হলে কিছুই চলে না। */
+if (canSync()) {
   patchStorage();
   init().catch(() => {});
 }

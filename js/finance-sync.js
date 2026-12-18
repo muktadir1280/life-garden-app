@@ -1,21 +1,23 @@
 /* finance-sync.js: owner-only cloud sync for Finance. Loads nothing for other users. */
-const SDK = "https://www.gstatic.com/firebasejs/13.2.0/";
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyA7v66WEJHsP0l8cB1eoSmejaAcIp3YEdE",
-  authDomain: "muktadir-s-life-garden.firebaseapp.com",
-  projectId: "muktadir-s-life-garden",
-  storageBucket: "muktadir-s-life-garden.firebasestorage.app",
-  messagingSenderId: "102559285775",
-  appId: "1:102559285775:web:a618a7ee7ac7051822d97a",
-};
+/* ধাপ ৩: কনফিগ ও ওনার-গার্ড এখন js/sync/firebase-config.js-এ (owner.js-এর সাথে একই)।
+   ভিজিটরের ক্ষেত্রে নিচের গার্ড `canSync()` false দেয় → loadFirebaseSdk()
+   কোনো বাইরের ফাইল লোড করার আগেই থেকে যায়। */
+import {
+  FIREBASE_CONFIG,
+  loadFirebaseSdk,
+  canSync,
+  ensureDeviceId,
+  SYNC_KEYS,
+} from "./sync/firebase-config.js";
+import { DATA_KEYS } from "./core/keys.js";
 
-const KEY = "plg-finance-v1";
+const KEY = DATA_KEYS.finance;
 const K = {
-  hint: "plg-owner-hint",
-  ts: "plg-finance-ts",
-  linked: "plg-finance-linked",
-  prev: "plg-finance-prev",
-  dev: "plg-device-id",
+  hint: SYNC_KEYS.hint,
+  ts: SYNC_KEYS.financeTs,
+  linked: SYNC_KEYS.financeLinked,
+  prev: DATA_KEYS.financePrev,
+  dev: SYNC_KEYS.dev,
 };
 const MAX_BYTES = 900000;
 
@@ -33,11 +35,7 @@ let fb = null,
   patched = false,
   ready = null;
 
-let deviceId = ls.getItem(K.dev);
-if (!deviceId) {
-  deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  rawSet.call(ls, K.dev, deviceId);
-}
+const deviceId = ensureDeviceId();
 
 const hasLocal = () => !!ls.getItem(KEY);
 const docRef = (name = "finance") =>
@@ -184,12 +182,8 @@ function stopSync() {
 /* ---------- start Firebase ---------- */
 function init() {
   return (ready ||= (async () => {
-    const [a, b, c] = await Promise.all([
-      import(SDK + "firebase-app.js"),
-      import(SDK + "firebase-auth.js"),
-      import(SDK + "firebase-firestore.js"),
-    ]);
-    fb = { ...a, ...b, ...c };
+    // ধাপ ৩: একমাত্র স্থান যেখানে বাইরের কোড লোড হয় — ভিজিটর হলে sync-denied
+    fb = await loadFirebaseSdk();
     app = fb.initializeApp(FIREBASE_CONFIG);
     auth = fb.getAuth(app);
     try {
@@ -232,10 +226,8 @@ function badge(t) {
 }
 
 /* ---------- only for a signed-in owner device ---------- */
-let owner = false;
-try {
-  owner = !!ls.getItem(K.hint);
-} catch (e) {}
-if (owner && !FIREBASE_CONFIG.apiKey.includes("PASTE")) {
+/* ধাপ ৩: একটিমাত্র গার্ড (ওনার ডিভাইস + কনফিগ সম্পূর্ণ)। ভিজিটরের কোনো
+   রিকোয়েস্ট বা ব্যাকগ্রাউন্ড কল হয় না। */
+if (canSync()) {
   init().catch(() => {});
 }
