@@ -1145,7 +1145,7 @@ function sleepUI() {
     p = (dur / gm) * 100;
   }
   $("#sleepTotal").innerHTML =
-    `Total sleep: <b>${dur == null ? "—" : fmtDur(dur)}</b>`;
+    `Total sleep: <b>${dur == null ? "" : fmtDur(dur)}</b>`;
   $("#sleepHint").textContent = t;
   $("#sleepBar").style.width = clamp(p / 100) * 100 + "%";
 }
@@ -1178,8 +1178,20 @@ function initSleep() {
   if (!slot) return;
   slot.innerHTML = `<div class="plg-x plg-sleep">
     <div class="plg-lbl">😴 Sleep · night before this date</div>
-    <div class="plg-srow"><span>Bedtime</span>${timeSel("bed", "", "PM")}</div>
-    <div class="plg-srow"><span>Woke up</span>${timeSel("wake", "", "AM")}</div>
+    <div class="plg-srow plg-sleep-time-row">
+      <span>Bedtime</span>${timeSel("bed", "", "PM")}
+      <span class="plg-sleep-actions">
+        <button type="button" class="btn btn-ghost plg-sleep-icon-btn" data-sleep-now="bed" aria-label="Set bedtime to now" title="Sleep now">🌙</button>
+        <button type="button" class="btn btn-ghost plg-sleep-icon-btn" data-sleep-reset="bed" aria-label="Reset bedtime" title="Reset bedtime">↺</button>
+      </span>
+    </div>
+    <div class="plg-srow plg-sleep-time-row">
+      <span>Woke up</span>${timeSel("wake", "", "AM")}
+      <span class="plg-sleep-actions">
+        <button type="button" class="btn btn-ghost plg-sleep-icon-btn" data-sleep-now="wake" aria-label="Set wake-up time to now" title="I'm awake">☀️</button>
+        <button type="button" class="btn btn-ghost plg-sleep-icon-btn" data-sleep-reset="wake" aria-label="Reset wake-up time" title="Reset wake-up time">↺</button>
+      </span>
+    </div>
     <div class="plg-srow"><span id="sleepTotal"></span><button type="button" class="btn btn-ghost" data-clear="1" style="padding:.2rem .6rem;font-size:12px">Clear</button></div>
     <div class="plg-track"><i id="sleepBar" style="width:0"></i></div>
     <div id="sleepHint" class="plg-hint"></div></div>`;
@@ -1188,6 +1200,25 @@ function initSleep() {
     if (e.target.closest("[data-t]")) commitSleep();
   });
   slot.addEventListener("click", (e) => {
+    const quick = e.target.closest("[data-sleep-now]");
+    if (quick) {
+      const target = quick.dataset.sleepNow;
+      const field = $(`[data-t="${target}"]`, slp.root);
+      if (!field) return;
+      const now = new Date();
+      const currentTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      writeT(field, currentTime);
+      commitSleep();
+      return;
+    }
+    const reset = e.target.closest("[data-sleep-reset]");
+    if (reset) {
+      const field = $(`[data-t="${reset.dataset.sleepReset}"]`, slp.root);
+      if (!field) return;
+      writeT(field, "");
+      commitSleep();
+      return;
+    }
     if (!e.target.closest("[data-clear]")) return;
     slot.querySelectorAll("[data-t]").forEach((t) => writeT(t, ""));
     commitSleep();

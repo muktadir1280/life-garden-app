@@ -1,7 +1,15 @@
 import { CONFIG } from "./config.js";
 import { weekHealth, SCORE_TEXT } from "./score.js";
 // ধাপ ১ (পারফরম্যান্স): স্থির লেয়ার/গ্র্যাডিয়েন্ট/স্প্রাইট ক্যাশ ও ঐচ্ছিক HUD
-import { quant, gradient, StaticLayers, blitLayer, beginLayer, cachedCanvas, gradientCount } from "./render-cache.js";
+import {
+  quant,
+  gradient,
+  StaticLayers,
+  blitLayer,
+  beginLayer,
+  cachedCanvas,
+  gradientCount,
+} from "./render-cache.js";
 import { perf } from "./perf.js";
 
 /* ==========================================================================
@@ -527,7 +535,9 @@ class Garden {
     this.windowGlows = []; // frame() এ খালি করা হয়, পাহাড়ের জানালা এখানে জমা হয়
     // ফন্ট লোড হলে আগের লেবেল স্প্রাইট ফেলে দিতে হবে (নইলে ফলব্যাক ফন্টে ক্যাশ থেকে যায়)
     if (document.fonts && document.fonts.ready)
-      document.fonts.ready.then(() => this.labelSprites.clear()).catch(() => {});
+      document.fonts.ready
+        .then(() => this.labelSprites.clear())
+        .catch(() => {});
     perf.register(() => ({
       layers: this.staticLayers.size,
       layerMB: (this.staticLayers.bytes() / 1048576).toFixed(1),
@@ -916,7 +926,8 @@ class Garden {
     const lowEnd = this.coarse && (mem <= 4 || cores <= 4);
     const mobileDpr = this.coarse ? (lowEnd ? 1.25 : 1.5) : 2;
     const dpr = Math.min(mobileDpr, devicePixelRatio || 1);
-    const changed = dpr !== this.dpr || r.width !== this.w || r.height !== this.h;
+    const changed =
+      dpr !== this.dpr || r.width !== this.w || r.height !== this.h;
     this.dpr = dpr;
     this.w = r.width;
     this.h = r.height;
@@ -1341,7 +1352,8 @@ class Garden {
     this.ftN = 0;
     const base = this.baseFrameInterval,
       cur = this.frameInterval || 16.7;
-    if (this.ftAvg > 18 && cur < 33.4) this.frameInterval = Math.min(33.4, cur + 4);
+    if (this.ftAvg > 18 && cur < 33.4)
+      this.frameInterval = Math.min(33.4, cur + 4);
     else if (this.ftAvg < 11 && this.frameInterval > base)
       this.frameInterval = Math.max(base, this.frameInterval - 4);
   }
@@ -2878,12 +2890,16 @@ class Garden {
     // ধাপ ১: আকাশের গ্র্যাডিয়েন্ট — রঙ কাছাকাছি হলেই (৪ ধাপে কাটা) আগেরটা ব্যবহার।
     // পার্থক্য ≤ ২/২৫৫ (চোখে অদৃশ্য), কিন্তু প্রতি ফ্রেমে নতুন গ্র্যাডিয়েন্ট বানানো বন্ধ।
     const q = (c) => rgb([quant(c[0], 4), quant(c[1], 4), quant(c[2], 4)]);
-    const g = gradient(ctx, `sky|${q(sky.top)}|${q(sky.bot)}|${Math.round(hz)}`, () => {
-      const gg = ctx.createLinearGradient(0, 0, 0, hz + 10);
-      gg.addColorStop(0, q(sky.top));
-      gg.addColorStop(1, q(sky.bot));
-      return gg;
-    });
+    const g = gradient(
+      ctx,
+      `sky|${q(sky.top)}|${q(sky.bot)}|${Math.round(hz)}`,
+      () => {
+        const gg = ctx.createLinearGradient(0, 0, 0, hz + 10);
+        gg.addColorStop(0, q(sky.top));
+        gg.addColorStop(1, q(sky.bot));
+        return gg;
+      },
+    );
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, hz + 12);
   }
@@ -3124,12 +3140,16 @@ class Garden {
       wl = this.wilt;
     // ধাপ ১: এই গ্র্যাডিয়েন্ট শুধু wilt বদলালে বদলায় — প্রতি ফ্রেমে নতুন করে নয়।
     // (ঘাসের ডগা নিচে t দিয়ে নড়ে, সেটা সম্পূর্ণ অপরিবর্তিত আছে।)
-    const g = gradient(ctx, `ground|${quant(wl, 0.02)}|${Math.round(hz)}|${Math.round(h)}`, () => {
-      const gg = ctx.createLinearGradient(0, hz, 0, h);
-      gg.addColorStop(0, hsl(128 - wl * 38, 42 - wl * 12, 52));
-      gg.addColorStop(1, hsl(138 - wl * 42, 44 - wl * 14, 32));
-      return gg;
-    });
+    const g = gradient(
+      ctx,
+      `ground|${quant(wl, 0.02)}|${Math.round(hz)}|${Math.round(h)}`,
+      () => {
+        const gg = ctx.createLinearGradient(0, hz, 0, h);
+        gg.addColorStop(0, hsl(128 - wl * 38, 42 - wl * 12, 52));
+        gg.addColorStop(1, hsl(138 - wl * 42, 44 - wl * 14, 32));
+        return gg;
+      },
+    );
     ctx.fillStyle = g;
     ctx.fillRect(0, hz, w, h - hz + 1);
     // Pasture grass (the kind cows and goats eat): thick tufts of tapered blades,
@@ -3283,13 +3303,17 @@ class Garden {
     ctx.clip();
 
     // ধাপ ১: জলের গ্র্যাডিয়েন্ট — শুধু নদীর আকার/রঙ বদলালেই বদলায়
-    const wg = gradient(ctx, `river|${Math.round(ry0)}|${Math.round(ry1)}|${p > 0.35 ? 1 : 0}`, () => {
-      const g2 = ctx.createLinearGradient(0, ry0, 0, ry1);
-      g2.addColorStop(0, p > 0.35 ? "#89d4f5" : "#9acde3");
-      g2.addColorStop(0.55, p > 0.35 ? "#48a9db" : "#65a8c9");
-      g2.addColorStop(1, "#2f82b5");
-      return g2;
-    });
+    const wg = gradient(
+      ctx,
+      `river|${Math.round(ry0)}|${Math.round(ry1)}|${p > 0.35 ? 1 : 0}`,
+      () => {
+        const g2 = ctx.createLinearGradient(0, ry0, 0, ry1);
+        g2.addColorStop(0, p > 0.35 ? "#89d4f5" : "#9acde3");
+        g2.addColorStop(0.55, p > 0.35 ? "#48a9db" : "#65a8c9");
+        g2.addColorStop(1, "#2f82b5");
+        return g2;
+      },
+    );
     ctx.fillStyle = wg;
     ctx.fillRect(0, ry0 - 4, w, rH + 10);
 
@@ -3438,14 +3462,18 @@ class Garden {
         ctx.closePath();
       };
       // ধাপ ১: মাছের শরীরের গ্র্যাডিয়েন্ট শুধু রঙ ও আকার দিয়ে ঠিক হয় (প্রতি ফ্রেমে নতুন নয়)
-      const bg = gradient(ctx, `fishBody|${f.col.body}|${f.col.belly}|${quant(L, 0.5)}`, () => {
-        const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
-        g2.addColorStop(0, f.col.body);
-        g2.addColorStop(0.5, f.col.body);
-        g2.addColorStop(0.85, f.col.belly);
-        g2.addColorStop(1, f.col.belly);
-        return g2;
-      });
+      const bg = gradient(
+        ctx,
+        `fishBody|${f.col.body}|${f.col.belly}|${quant(L, 0.5)}`,
+        () => {
+          const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+          g2.addColorStop(0, f.col.body);
+          g2.addColorStop(0.5, f.col.body);
+          g2.addColorStop(0.85, f.col.belly);
+          g2.addColorStop(1, f.col.belly);
+          return g2;
+        },
+      );
       ctx.fillStyle = bg;
       body();
       ctx.fill();
@@ -5324,7 +5352,8 @@ class Garden {
     ctx.fillStyle = "rgba(0,0,0,.18)";
     ell(ctx, bx, by + 2, (30 + g * 60) * sc, (8 + g * 10) * sc);
     ctx.fill();
-    for (let d = 0; d < this.branchSegs.length; d++) this.branchSegs[d].length = 0;
+    for (let d = 0; d < this.branchSegs.length; d++)
+      this.branchSegs[d].length = 0;
     this.branch(bx, by, h * 0.5 * 0.31, (hash(1) - 0.5) * 0.08, 0, 0);
     // ধাপ ১.৬: ডাল এখন গভীরতা অনুযায়ী একসাথে — আগে d=0 (গাঢ়) তারপর গাঢ়→হালকা,
     // ঠিক আগের পেইন্ট-ক্রম, তাই দৃশ্য হুবহু একই; শুধু stroke() কল কমে।
@@ -5333,7 +5362,10 @@ class Garden {
       const seg = this.branchSegs[d];
       if (!seg.length) continue;
       ctx.strokeStyle = hsl(28, 35 - this.wilt * 10, 24 + d * 2);
-      ctx.lineWidth = Math.max(1, 11 * sc * (0.45 + this.g * 0.75) * Math.pow(0.66, d));
+      ctx.lineWidth = Math.max(
+        1,
+        11 * sc * (0.45 + this.g * 0.75) * Math.pow(0.66, d),
+      );
       ctx.beginPath();
       for (let i = 0; i < seg.length; i += 4) {
         ctx.moveTo(seg[i], seg[i + 1]);
@@ -5389,7 +5421,9 @@ class Garden {
       ctx.bezierCurveTo(r * 0.8, r * 0.25, r * 0.3, r * 0.35, 0, 0);
       ctx.fill();
       ctx.restore();
-      const fp = this._fruitPool[this.fruitPts.length] || (this._fruitPool[this.fruitPts.length] = {});
+      const fp =
+        this._fruitPool[this.fruitPts.length] ||
+        (this._fruitPool[this.fruitPts.length] = {});
       fp.x = fx;
       fp.y = fy;
       fp.r = r;
@@ -5427,7 +5461,14 @@ class Garden {
           // apple-like red fruit with a dimple and a highlight
           const rq = quant(r, 0.5);
           gr = gradient(ctx, `fruit0|${rq}`, () => {
-            const gg = ctx.createRadialGradient(-rq * 0.3, -rq * 0.35, rq * 0.1, 0, 0, rq * 1.1);
+            const gg = ctx.createRadialGradient(
+              -rq * 0.3,
+              -rq * 0.35,
+              rq * 0.1,
+              0,
+              0,
+              rq * 1.1,
+            );
             gg.addColorStop(0, hsl(6, 82, 62));
             gg.addColorStop(1, hsl(358, 70, 36));
             return gg;
@@ -5435,10 +5476,31 @@ class Garden {
           ctx.fillStyle = gr;
           ctx.beginPath();
           ctx.moveTo(0, -r * 0.8);
-          ctx.bezierCurveTo(r * 0.55, -r * 1.12, r * 1.15, -r * 0.5, r * 1, r * 0.2);
+          ctx.bezierCurveTo(
+            r * 0.55,
+            -r * 1.12,
+            r * 1.15,
+            -r * 0.5,
+            r * 1,
+            r * 0.2,
+          );
           ctx.bezierCurveTo(r * 0.85, r * 0.95, r * 0.3, r * 1.05, 0, r * 0.92);
-          ctx.bezierCurveTo(-r * 0.3, r * 1.05, -r * 0.85, r * 0.95, -r * 1, r * 0.2);
-          ctx.bezierCurveTo(-r * 1.15, -r * 0.5, -r * 0.55, -r * 1.12, 0, -r * 0.8);
+          ctx.bezierCurveTo(
+            -r * 0.3,
+            r * 1.05,
+            -r * 0.85,
+            r * 0.95,
+            -r * 1,
+            r * 0.2,
+          );
+          ctx.bezierCurveTo(
+            -r * 1.15,
+            -r * 0.5,
+            -r * 0.55,
+            -r * 1.12,
+            0,
+            -r * 0.8,
+          );
           ctx.fill();
           ctx.fillStyle = "rgba(60,15,10,.45)";
           ell(ctx, 0, -r * 0.8, r * 0.22, r * 0.12);
@@ -5456,15 +5518,43 @@ class Garden {
           ctx.fillStyle = gr;
           ctx.beginPath();
           ctx.moveTo(0, -r * 1.1);
-          ctx.bezierCurveTo(r * 0.95, -r * 1.2, r * 1, r * 0.5, r * 0.2, r * 1.25);
-          ctx.bezierCurveTo(-r * 0.5, r * 1.35, -r * 1.05, r * 0.3, -r * 0.7, -r * 0.6);
-          ctx.bezierCurveTo(-r * 0.55, -r * 1, -r * 0.2, -r * 1.15, 0, -r * 1.1);
+          ctx.bezierCurveTo(
+            r * 0.95,
+            -r * 1.2,
+            r * 1,
+            r * 0.5,
+            r * 0.2,
+            r * 1.25,
+          );
+          ctx.bezierCurveTo(
+            -r * 0.5,
+            r * 1.35,
+            -r * 1.05,
+            r * 0.3,
+            -r * 0.7,
+            -r * 0.6,
+          );
+          ctx.bezierCurveTo(
+            -r * 0.55,
+            -r * 1,
+            -r * 0.2,
+            -r * 1.15,
+            0,
+            -r * 1.1,
+          );
           ctx.fill();
         } else {
           // orange-like citrus with pores and a green calyx
           const rq2 = quant(r, 0.5);
           gr = gradient(ctx, `fruit2|${rq2}`, () => {
-            const gg = ctx.createRadialGradient(-rq2 * 0.3, -rq2 * 0.3, rq2 * 0.1, 0, 0, rq2 * 1.1);
+            const gg = ctx.createRadialGradient(
+              -rq2 * 0.3,
+              -rq2 * 0.3,
+              rq2 * 0.1,
+              0,
+              0,
+              rq2 * 1.1,
+            );
             gg.addColorStop(0, hsl(34, 96, 64));
             gg.addColorStop(1, hsl(22, 90, 42));
             return gg;
@@ -5582,7 +5672,14 @@ class Garden {
         c.beginPath();
         c.moveTo(Lq * 0.1, 0);
         c.bezierCurveTo(Lq * 0.22, -Wd * 1.15, Lq * 0.68, -Wd * 0.95, Lq, 0);
-        c.bezierCurveTo(Lq * 0.68, Wd * 0.95, Lq * 0.22, Wd * 1.15, Lq * 0.1, 0);
+        c.bezierCurveTo(
+          Lq * 0.68,
+          Wd * 0.95,
+          Lq * 0.22,
+          Wd * 1.15,
+          Lq * 0.1,
+          0,
+        );
         c.fill();
         // হালকা শিরা
         c.strokeStyle = hsl(hue, sat - 10, lit + 14, 0.55);
@@ -5603,7 +5700,8 @@ class Garden {
     const { ctx, sc, t } = this,
       n = Math.max(1, Math.round(this.dens * SCENE.leafDensity)),
       big = SCENE.leafSize;
-    const tp = this._tipPool[this.tips.length] || (this._tipPool[this.tips.length] = {});
+    const tp =
+      this._tipPool[this.tips.length] || (this._tipPool[this.tips.length] = {});
     tp.x = x;
     tp.y = y;
     tp.id = id;
@@ -5835,7 +5933,9 @@ class Garden {
       ds = parseInt(day.date.slice(5).replace("-", ""), 10),
       isToday = day.date === this.today;
     // ধাপ ১-ঘ: হিট-বক্স পুল থেকে — প্রতি ফ্রেমে নতুন অবজেক্ট নয় (একই ফ্রেমেই পড়া হয়)
-    const hp = this._hitPool[this.hits.length] || (this._hitPool[this.hits.length] = { day: null });
+    const hp =
+      this._hitPool[this.hits.length] ||
+      (this._hitPool[this.hits.length] = { day: null });
     hp.x0 = cx - pw / 2;
     hp.x1 = cx + pw / 2;
     hp.y0 = y - 72 * s;
@@ -5893,8 +5993,19 @@ class Garden {
       // ধাপ ১.২: লেবেল একবার আঁকে স্প্রাইট — প্রতি ফ্রেমে shadowBlur + fillText বন্ধ।
       // (shadowBlur সবচেয়ে ধীর 2D অপারেশনগুলোর একটি; এখানে প্রতি ফ্রেমে ৩০টি পর্যন্ত লেবেল হত।)
       const fontSize = Math.round(10 + 2 * Math.max(s, 0.8));
-      const spr = this.labelSprite(label, fontSize, isToday ? 800 : 600, isToday);
-      ctx.drawImage(spr.canvas, cx - spr.w / 2, y + 18 * s + 6 - spr.baseline, spr.w, spr.h);
+      const spr = this.labelSprite(
+        label,
+        fontSize,
+        isToday ? 800 : 600,
+        isToday,
+      );
+      ctx.drawImage(
+        spr.canvas,
+        cx - spr.w / 2,
+        y + 18 * s + 6 - spr.baseline,
+        spr.w,
+        spr.h,
+      );
     }
   }
   /** ধাপ ১.২: দিনের লেবেল একবার আঁকে রাখা হয় (shadowBlur সহ), তারপর প্রতি ফ্রেমে ছবি টানা হয়। */

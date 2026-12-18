@@ -1,8 +1,12 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "app.netlify.muktadirslifegarden.twa",
-        "sha256_cert_fingerprints": ["8A:E4:75:36:D7:04:89:4F:59:2F:8A:0C:DA:66:28:26:D8:C4:E0:AB:D1:4E:D5:EF:A9:3D:09:DD:2A:78:0A:38"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.netlify.muktadirslifegarden.twa",
+      "sha256_cert_fingerprints": [
+        "8A:E4:75:36:D7:04:89:4F:59:2F:8A:0C:DA:66:28:26:D8:C4:E0:AB:D1:4E:D5:EF:A9:3D:09:DD:2A:78:0A:38"
+      ]
+    }
+  }
+]

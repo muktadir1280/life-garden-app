@@ -189,3 +189,46 @@ body.garden-fullscreen-fallback #gardenWrap * {
     animation: none;
   }
 }
+
+
+/* Sleep input: compact inline quick actions, scoped only to Sleep. */
+.plg-sleep .plg-sleep-time-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+}
+.plg-sleep .plg-sleep-time-row > span:first-child {
+  flex: 1 1 auto;
+  min-width: 4.5rem;
+}
+.plg-sleep .plg-sleep-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 0 0 auto;
+}
+.plg-sleep .plg-sleep-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.25rem !important;
+  border-radius: 0.6rem;
+  line-height: 1;
+  font-size: 0.9rem;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 380px) {
+  .plg-sleep .plg-sleep-time-row {
+    gap: 0.25rem;
+  }
+  .plg-sleep .plg-sleep-time-row > span:first-child {
+    min-width: 3.8rem;
+  }
+  .plg-sleep .plg-sleep-icon-btn {
+    min-width: 1.8rem;
+    min-height: 1.8rem;
+  }
+}
