@@ -65,6 +65,83 @@ import {
 
 /** ধাপ ১.৪: প্রতি ফ্রেমে নতুন অ্যারে বানানোর বদলে পুনর্ব্যবহারযোগ্য বাফারে সাজানো।
  *  একই বাফার একাধিক মেথড একসাথে ব্যবহার করবে না — কোনোটি শেষ না হওয়া পর্যন্ত অন্যটি শুরু হয় না। */
+/* ---------- ডলফিনের আকৃতি (একবার তৈরি, প্রতি ফ্রেমে পুনর্ব্যবহার) ----------
+   পাশ থেকে বোতলনাক ডলফিন; নাক +x। একক: নাক +৫০ → লেজের গোড়া −৩২ → ফ্লুকের ডগা −৬৭।
+   Path2D একবারই বানানো হয় — প্রতি ফ্রেমে নতুন পাথ/অ্যালোকেশন নেই।
+   *Edge পাথগুলো খোলা (জোড়ার কাটা-প্রান্ত বাদ) — আউটলাইন টানলে জোড়ায় রেখা পড়ে না। */
+let DOLPHIN_PATHS = null;
+function dolphinPaths() {
+  if (DOLPHIN_PATHS) return DOLPHIN_PATHS;
+  // ঠোঁট → খাঁজ → গোল কপাল (melon) → পিঠ → লেজের গোড়া
+  const backCurves = (p) => {
+    p.bezierCurveTo(48, 0.2, 45.6, -0.6, 43.4, -1.4); // ঠোঁটের পিঠ (প্রায় সোজা)
+    p.bezierCurveTo(42, -3, 39.4, -7.6, 31.5, -10); // খাঁজের পর কপাল ফুলে ওঠে
+    p.bezierCurveTo(24, -12.2, 12, -13.4, 2, -11.8); // কপাল → পিঠ
+    p.bezierCurveTo(-8, -10.2, -20, -7.4, -32, -4.6); // পিঠ → লেজের গোড়া
+  };
+  // লেজের গোড়া → পেট → গলা → নিচের চোয়াল → ঠোঁটের ডগা
+  const bellyCurves = (p) => {
+    p.bezierCurveTo(-20, 7.6, -4, 11.2, 10, 11.8);
+    p.bezierCurveTo(22, 12, 33, 8.8, 40.5, 4.8);
+    p.bezierCurveTo(43.5, 3.2, 47, 2.2, 50, 1.1);
+  };
+  const body = new Path2D();
+  body.moveTo(50, 1.1);
+  backCurves(body);
+  body.lineTo(-32, 4.8);
+  bellyCurves(body);
+  body.closePath();
+  const bodyEdge = new Path2D(); // কাটা-প্রান্ত ছাড়া খোলা আউটলাইন
+  bodyEdge.moveTo(-32, 4.8);
+  bellyCurves(bodyEdge);
+  backCurves(bodyEdge);
+  // পিঠের পাখনা: সামনের কিনারা উত্তল, পেছনের কিনারা অবতল, ডগা পেছনে হেলানো
+  const dorsal = new Path2D();
+  dorsal.moveTo(13.5, -12.2);
+  dorsal.bezierCurveTo(10, -16.2, 4.5, -20.4, -3.8, -22.8);
+  dorsal.bezierCurveTo(-3.4, -17.4, -5.6, -13.4, -8.4, -9.8);
+  dorsal.closePath();
+  // বুকের পাখনা: পেছন-নিচের দিকে
+  const flipper = new Path2D();
+  flipper.moveTo(25.5, 6.6);
+  flipper.bezierCurveTo(21.5, 12, 15.8, 17.6, 8.5, 19.8);
+  flipper.bezierCurveTo(11, 14.6, 13.8, 11, 17, 9);
+  flipper.closePath();
+  // লেজ: ক্রমশ সরু গোড়া + দ্বিখণ্ড ফ্লুক (মাঝে খাঁজ)
+  const tailCurves = (p) => {
+    p.bezierCurveTo(-37, -3.9, -44, -3, -50, -2); // গোড়ার পিঠ
+    p.bezierCurveTo(-55, -4.2, -60.5, -8, -67, -11); // ওপরের ফ্লুকের সামনের কিনারা
+    p.bezierCurveTo(-64, -6, -62, -2.4, -59.5, 0); // পেছনের কিনারা → খাঁজ
+    p.bezierCurveTo(-62, 2.4, -64, 6, -67, 11);
+    p.bezierCurveTo(-60.5, 8, -55, 4.2, -50, 2);
+    p.bezierCurveTo(-44, 3, -37, 4, -30, 4.9); // গোড়ার পেট
+  };
+  const tail = new Path2D();
+  tail.moveTo(-30, -4.7);
+  tailCurves(tail);
+  tail.closePath();
+  const tailEdge = new Path2D();
+  tailEdge.moveTo(-30, -4.7);
+  tailCurves(tailEdge);
+  DOLPHIN_PATHS = { body, bodyEdge, dorsal, flipper, tail, tailEdge };
+  return DOLPHIN_PATHS;
+}
+
+/* ★ মাছের লাফ ও ডলফিনের সময় — শুধু এই চারটি জোড়া বদলান (সেকেন্ড) ★
+   fishFirst     প্রথম মাছের লাফ কত সেকেন্ড পর শুরু হবে   [সবচেয়ে কম, সবচেয়ে বেশি]
+   fishGap       তারপর প্রতিটি লাফের মাঝের বিরতি
+   dolphinFirst  প্রথম ডলফিন কত সেকেন্ড পর
+   dolphinGap    তারপর প্রতিটি ডলফিনের মাঝের বিরতি
+   উদাহরণ: মাছ আরও ঘন ঘন চাইলে fishGap: [4, 8]
+           ডলফিন তাড়াতাড়ি চাইলে dolphinFirst: [12, 25], dolphinGap: [20, 40] */
+const AQUA_TIMING = {
+  fishFirst: [7, 17],
+  fishGap: [9, 25],
+  dolphinFirst: [55, 125],
+  dolphinGap: [75, 165],
+};
+const aquaWait = (pair) => pair[0] + Math.random() * (pair[1] - pair[0]);
+
 class Garden {
   constructor(canvas, { onHover } = {}) {
     this.canvas = canvas;
@@ -143,6 +220,16 @@ class Garden {
     this.glowPts = [];
     this.hits = [];
     this.boatLantern = null;
+    // নদীর অ্যানিমেশন: পানির নিচে মাছ অদৃশ্য — শুধু লাফের সময় দেখা যায়; মাঝে মাঝে ডলফিন।
+    // নতুন কোনো rAF/টাইমার নয় — বিদ্যমান update() থেকেই চলে, তাই দৃশ্য অদৃশ্য হলে
+    // স্বয়ংক্রিয়ভাবে থেমে যায়, ডুপ্লিকেট লুপ বা মেমরি-লিক হয় না।
+    this.fishJump = null;
+    this.fishJumpWait = aquaWait(AQUA_TIMING.fishFirst);
+    this.fishJumpLast = -1;
+    this.fishJumpLastX = -1e9;
+    this.aquaDolphin = null;
+    this.aquaDolphinWait = aquaWait(AQUA_TIMING.dolphinFirst);
+    this.aquaDolphinLastX = -1e9;
     this.crown = { x0: 0, x1: 0, y0: 0, y1: 0, ok: false };
 
     // Sky & nature elements
@@ -277,6 +364,8 @@ class Garden {
     if (changed) {
       this.staticLayers.clear();
       this.labelSprites.clear();
+      this.fishJump = null; // আকার বদলালে চলমান লাফ বাতিল — অবস্থান পুরনো পিক্সেলে ছিল
+      this.aquaDolphin = null;
     }
   }
   pointer(e) {
@@ -418,6 +507,9 @@ class Garden {
         f.dir *= -1;
       }
     }
+
+    // নদীর অ্যানিমেশন: মাছের লাফ ও ডলফিন (এখানে টাইমার/স্থিতি এগোয়)
+    this.updateAquatic(dt);
 
     // ---- রাত নামল না ভোর হলো? (hysteresis দিয়ে, যেন বারবার না বদলায়) ----
     const nightNow = clamp((0.72 - sky.amb) / 0.4);
@@ -2606,6 +2698,688 @@ class Garden {
     }
   }
 
+  /* ---------- নদীর অ্যানিমেশন: মাছের লাফ ও ডলফিন ----------
+     নিয়ম:
+       • পানির নিচে মাছের চলাচল একদম দেখা যায় না — শুধু লাফের সময় মাছ আঁকা হয়।
+       • লাফ আসল বলবিদ্যার (প্যারাবোলা) পথে: নাক-আগে পানি ভেদ করে ওঠে, শীর্ষে প্রায়
+         সমান্তরাল, তারপর নাক-নিচে ঢোকে। শরীর সবসময় গতির দিকে ঘোরে — বাম ও ডান
+         দুদিকেই একই সূত্র, তাই কোনো মাছ উল্টো/পাশ ফিরে পড়ে না।
+       • পানির রেখার নিচের অংশ ক্লিপ করে ঢেকে দেওয়া হয়; ফলে ওঠা/ডোবার সময় শরীরের
+         বাকি অংশ পানির ভেতরেই থাকে — আলাদা "ডুব" অ্যানিমেশন লাগে না।
+       • কোনো নতু rAF/টাইমার নেই — বিদ্যমান update()/drawRiverAndBoat() থেকে চলে;
+         স্প্ল্যাশ/রিপল বিদ্যমান this.splashes / this.ripples-এই যায়। */
+
+  /** নদীর ব্যান্ড (drawRiverAndBoat-এর একই সূত্র; ডুপ্লিকেট নয় — egBank() ব্যবহার)। */
+  riverBand() {
+    const y0 = this.hz + 3 * this.sc,
+      y1 = this.egBank();
+    return { y0, y1, h: y1 - y0 };
+  }
+
+  /**
+   * নদীতে যাদের ওপর লাফ পড়া যাবে না — [বাম, ডান] px।
+   * নৌকা, খুঁটি, কাশফুল, হাঁস (দিনে), পদ্ম, আর চলমান পাখি।
+   * @param {number} pad শরীরের অর্ধেক দৈর্ঘ্য — লাফের দুই প্রান্তে যোগ হয়
+   * @returns {Array<[number, number]>}
+   */
+  blockedSpans(pad) {
+    const { w, sc, t } = this;
+    const spans = [];
+    const add = (cx, half) => spans.push([cx - half, cx + half]);
+    const driftX = Math.cos(t * 0.95) * 3.8 * sc;
+    add(w * 0.19 + driftX, 54 * sc + pad); // নৌকা (খোল ±37sc + বৈঠা)
+    add(w * 0.13, 18 * sc + pad); // বাঁশের খুঁটি ও দড়ি
+    for (const rx of [0.06, 0.31, 0.92]) add(w * rx, 32 * sc + pad); // কাশফুল
+    if ((this.nightLv || 0) < 0.55 && this.ducks) {
+      for (const d of this.ducks) {
+        const s = d.s * sc * 5.8;
+        add(d.x * w, 3.4 * s + 20 * sc + pad); // হাঁস + সাঁতারের সময় সরে যাওয়া
+      }
+    }
+    if (this.riverN > 0.35) {
+      for (const rx of [0.68, 0.73, 0.88]) add(w * rx, 16 * sc + pad); // পদ্মপাতা
+    }
+    const bev = this.bev;
+    if (bev && typeof bev.x === "number") add(bev.x, 30 * sc + pad);
+    if (bev && typeof bev.diveX === "number") add(bev.diveX, 24 * sc + pad);
+    return spans;
+  }
+
+  /** ওঠা ও নামার জায়গায় শরীর কোনো কিছুর ওপর পড়ে না। */
+  landingClear(j) {
+    const spans = this.blockedSpans(j.len * 0.12);
+    const dir = j.dir,
+      x1 = j.x0 + dir * j.D;
+    return (
+      !this.spanBlocked(
+        j.x0 - dir * j.len * 0.4,
+        j.x0 + dir * j.len * 0.15,
+        spans,
+      ) &&
+      !this.spanBlocked(x1 - dir * j.len * 0.45, x1 + dir * j.len * 0.2, spans)
+    );
+  }
+
+  /** [x0, x1] কোনো বাধার সাথে লেগে আছে? */
+  spanBlocked(x0, x1, spans) {
+    const a = Math.min(x0, x1),
+      b = Math.max(x0, x1);
+    for (const [l, r] of spans) if (a < r && b > l) return true;
+    return false;
+  }
+
+  /**
+   * একটি লাফের পূর্ণ পরিকল্পনা (প্যারাবোলিক)। সব মান px ও সেকেন্ডে।
+   *   H = শীর্ষ উচ্চতা, D = পানি ছাড়া থেকে ঢোকা পর্যন্ত আড়াআড়ি দূরত্ব, g = অভিকর্ষ।
+   * শুরু ও শেষ দুটো বিন্দুই নদীর চওড়ার ভেতরে থাকে; আগের লাফের জায়গার কাছে নয়।
+   * @param {{len:number,H:number,D:number,g:number,lastX:number,dir?:number}} o
+   */
+  planLeap(o) {
+    const { w } = this;
+    const band = this.riverBand();
+    const dir = o.dir || (Math.random() < 0.5 ? 1 : -1);
+    const len = o.len;
+    const m = Math.max(w * 0.06, len * 0.95); // দুই প্রান্তে নিরাপদ মার্জিন
+    // নৌকা, হাঁস, খুঁটি, কাশ, পদ্ম, পাখি — এবং অন্য যে লাফ চলছে — এসবের ওপর পড়া যাবে না।
+    // খালি অংশ খুঁজে সেখানেই ওঠা ও নামা বসানো হয় (এলোমেলো চেষ্টায় জায়গা মিস হয় না)।
+    const spans = this.blockedSpans(len * 0.15);
+    const other = o.other;
+    if (other) {
+      const a =
+        Math.min(other.x0, other.x0 + other.dir * other.D) - other.len * 0.65;
+      const b =
+        Math.max(other.x0, other.x0 + other.dir * other.D) + other.len * 0.65;
+      spans.push([a, b]);
+    }
+    const free = [];
+    const clipped = spans
+      .map(([a, b]) => [Math.max(m, a), Math.min(w - m, b)])
+      .filter(([a, b]) => b - a > 1)
+      .sort((p, q) => p[0] - q[0]);
+    let cursor = m;
+    for (const [a, b] of clipped) {
+      if (a > cursor + 6) free.push([cursor, a]);
+      cursor = Math.max(cursor, b);
+    }
+    if (w - m > cursor + 6) free.push([cursor, w - m]);
+    // খালি অংশের দুই কিনারা থেকে শরীরের দৈর্ঘ্য সরিয়ে রাখা — নইলে লেজ বাধার ওপর পড়ে
+    const inset = Math.min(len * 0.5, 14);
+    const need = Math.max(Math.min(len * 0.85, 28), 10);
+    let fit = free.filter(([a, b]) => b - a >= need + inset * 2);
+    if (!fit.length && free.length) {
+      const widest = free.reduce((m, iv) =>
+        iv[1] - iv[0] > m[1] - m[0] ? iv : m,
+      );
+      if (widest[1] - widest[0] >= inset * 2 + 12) fit = [widest];
+    }
+    if (!fit.length) return null;
+    // আগের লাফ থেকে যত দূরে সম্ভব — একই জায়গা বারবার নয়
+    fit.sort(
+      (p, q) =>
+        Math.abs((q[0] + q[1]) / 2 - o.lastX) -
+        Math.abs((p[0] + p[1]) / 2 - o.lastX),
+    );
+    const pool = fit.slice(0, Math.max(1, Math.ceil(fit.length / 2)));
+    const [fa, fb] = pool[Math.floor(Math.random() * pool.length)];
+    const innerA = fa + inset,
+      innerB = fb - inset;
+    const room = innerB - innerA;
+    if (room < 8) return null;
+    const D = Math.min(o.D, Math.max(8, room * 0.62));
+    const x0 =
+      dir > 0
+        ? innerA + Math.random() * Math.max(1, room - D)
+        : innerB - Math.random() * Math.max(1, room - D);
+    // পানির স্তর (লাফের শুরু/শেষ এই y-তে) — নদীর ব্যান্ডের ভেতরের যেকোনো গভীরতা
+    const yS = band.y0 + band.h * (0.3 + 0.55 * Math.random());
+    const vy0 = Math.sqrt(2 * o.g * o.H); // উল্লম্ব বেগ (ওপরে)
+    const T = (2 * vy0) / o.g; // শূন্যে থাকার সময়
+    const Vx = D / T; // আড়াআড়ি বেগ (ধ্রুব)
+    const v0 = Math.hypot(Vx, vy0);
+    // শরীর পুরোপুরি পানির নিচে লুকিয়ে থাকা অবস্থা থেকে শুরু ও সেখানেই শেষ
+    const pre = (0.8 * o.len) / v0;
+    return {
+      dir,
+      len,
+      x0,
+      yS,
+      D,
+      H: o.H,
+      g: o.g,
+      vy0,
+      Vx,
+      T,
+      v0,
+      pre,
+      total: T + 2 * pre,
+      age: 0,
+      tau: -pre,
+      x: x0,
+      y: yS + vy0 * pre,
+      ang: 0,
+      exited: false,
+      entered: false,
+    };
+  }
+
+  /**
+   * লাফ এক ধাপ এগোয়। নাক পানি ভাঙার ও ছোঁয়ার মুহূর্তে স্প্ল্যাশ দেয়।
+   * @returns {boolean} শেষ হলে true
+   */
+  stepLeap(j, dt, outScale, inScale) {
+    j.age += dt;
+    const tau = j.age - j.pre;
+    j.tau = tau;
+    j.x = j.x0 + j.dir * j.Vx * tau;
+    j.y = j.yS - j.vy0 * tau + 0.5 * j.g * tau * tau;
+    // গতির দিকের কোণ: Vx ধনাত্মক রাখা হয় (দিক scale(dir,1) সামলায়) → -90°..+90°,
+    // তাই বাম/ডান দুদিকেই একই সূত্র এবং পিঠ সবসময় ওপরে।
+    j.ang = Math.atan2(-j.vy0 + j.g * tau, j.Vx);
+    const half = (0.5 * j.len) / j.v0; // নাক শরীরের অর্ধেক দৈর্ঘ্য এগিয়ে থাকে
+    if (!j.exited && tau >= -half) {
+      j.exited = true;
+      this.aquaSplash(j.x0, j.yS, outScale);
+    }
+    if (!j.entered && tau >= j.T - half) {
+      j.entered = true;
+      this.aquaSplash(j.x0 + j.dir * j.D, j.yS, inScale);
+    }
+    return j.age >= j.total;
+  }
+
+  /**
+   * পানি ভাঙা/ঢোকার স্প্ল্যাশ — বিদ্যমান ripples/splashes-এই যায়।
+   * @param {number} x @param {number} y @param {number} scale ডলফিনের জন্য > ১
+   */
+  aquaSplash(x, y, scale) {
+    const sc = this.sc;
+    if (scale > 1.3) {
+      // ডলফিন: দুটি বড়, ধীরে ছড়ানো রিং
+      this.ripples.push({ x, y, r: 0, m: 24, s: 1.15 });
+      this.ripples.push({ x, y, r: 0, m: 36, s: 0.95 });
+    } else {
+      this.ripples.push({ x, y, r: 0 });
+    }
+    if (!this.splashes) this.splashes = [];
+    if (this.splashes.length > 260) return;
+    const n = Math.round(6 * scale);
+    for (let k = 0; k < n; k++)
+      this.splashes.push({
+        x: x + (Math.random() - 0.5) * 6 * sc * scale,
+        y,
+        vx: (Math.random() - 0.5) * 56 * sc * scale,
+        vy: -(36 + Math.random() * 50) * sc * Math.min(scale, 1.6),
+        life: 1,
+      });
+  }
+
+  /** একটি মাছকে লাফাতে শুরু করা (force.dir শুধু টেস্টের জন্য)। */
+  startFishJump(force = {}) {
+    const { sc } = this;
+    const n = Math.min(6 + Math.round(this.riverN * 6), this.fishes.length);
+    // নীলচে মাছ পানির সাথে মিশে যায় — লাফের সময় স্পষ্ট দেখা যায় এমন রঙের মাছই বাছা হয়;
+    // পরপর একই মাছ নয়
+    const bluish = (hex) => {
+      const v = parseInt(hex.slice(1), 16);
+      return (
+        (v & 255) > ((v >> 16) & 255) + 30 && (v & 255) >= ((v >> 8) & 255)
+      );
+    };
+    const cand = [];
+    for (let k = 0; k < n; k++)
+      if (k !== this.fishJumpLast && !bluish(this.fishes[k].col.body))
+        cand.push(k);
+    const i = cand.length
+      ? cand[Math.floor(Math.random() * cand.length)]
+      : Math.floor(Math.random() * n);
+    const f = this.fishes[i];
+    const L = Math.min(f.s * sc * 7.2 * 1.7, 14.5 * sc); // লাফের সময় একটু বড় — সবাই দেখতে পায়
+    const len = 2.7 * L; // নাক থেকে লেজের ডগা
+    const H = clamp(len * (0.75 + 0.7 * Math.random()), 14 * sc, 38 * sc);
+    const D = len * (2.3 + 1.6 * Math.random());
+    const j = this.planLeap({
+      len,
+      H,
+      D,
+      g: 520 * sc,
+      lastX: this.fishJumpLastX,
+      dir: force.dir,
+      other: this.aquaDolphin,
+    });
+    if (!j) return null;
+    j.f = f;
+    j.L = L;
+    j.i = i;
+    this.fishJumpLast = i;
+    this.fishJumpLastX = j.x0;
+    this.fishJump = j;
+    this.stepLeap(j, 0, 0.75, 1);
+    return j;
+  }
+
+  /** ডলফিনের লাফ — মাছের চেয়ে অনেক কম বার, বড় স্প্ল্যাশ (force.dir শুধু টেস্টের জন্য)। */
+  startAquaDolphin(force = {}) {
+    const { sc } = this;
+    const len = 42 * sc; // নাক থেকে লেজের ডগা — আগের ডলফিনের চেয়ে ছোট, খালি জায়গায় নামে
+    const H = len * (0.55 + 0.3 * Math.random());
+    const D = len * (2.3 + 0.9 * Math.random());
+    const j = this.planLeap({
+      len,
+      H,
+      D,
+      g: 430 * sc,
+      lastX: this.aquaDolphinLastX,
+      dir: force.dir,
+      other: this.fishJump,
+    });
+    if (!j) return null;
+    j.u = len / 117; // নকশার ১ একক = u px (নাক +৫০ থেকে ফ্লুক −৬৭ = ১১৭ একক)
+    this.aquaDolphinLastX = j.x0;
+    this.aquaDolphin = j;
+    this.stepLeap(j, 0, 1.6, 1.9);
+    return j;
+  }
+
+  /**
+   * টাইমার ও অবস্থা এগোয় — শুধু স্থিতি, আঁকা নয়।
+   * @param {number} dt
+   */
+  updateAquatic(dt) {
+    const { w, sc, fishes } = this;
+    if (!w || !fishes.length) return;
+
+    /* ---- মাছের লাফ ---- */
+    const fj = this.fishJump;
+    if (!fj) {
+      this.fishJumpWait -= dt;
+      // সময় বদলাতে ফাইলের উপরের AQUA_TIMING দেখুন
+      if (this.fishJumpWait <= 0 && !this.startFishJump())
+        this.fishJumpWait = 1.2 + Math.random() * 2;
+    } else if (this.stepLeap(fj, dt, 0.75, 1)) {
+      this.fishJump = null;
+      this.fishJumpWait = aquaWait(AQUA_TIMING.fishGap);
+    }
+
+    /* ---- ডলফিন (মাছের চেয়ে অনেক কম) ---- */
+    const dj = this.aquaDolphin;
+    if (!dj) {
+      this.aquaDolphinWait -= dt;
+      if (this.aquaDolphinWait <= 0 && !this.startAquaDolphin())
+        this.aquaDolphinWait = 2 + Math.random() * 3;
+    } else {
+      if (this.stepLeap(dj, dt, 1.6, 1.9)) {
+        this.aquaDolphin = null;
+        this.aquaDolphinWait = aquaWait(AQUA_TIMING.dolphinGap);
+      } else if (dj.y < dj.yS - 0.2 * dj.len && Math.random() < dt * 18) {
+        // শূন্যে থাকার সময় শরীর থেকে ঝরে পড়া ছোট ফোঁটা
+        if (!this.splashes) this.splashes = [];
+        if (this.splashes.length < 260)
+          this.splashes.push({
+            x: dj.x + (Math.random() - 0.5) * dj.len * 0.5,
+            y: dj.y + Math.random() * dj.len * 0.12,
+            vx: (Math.random() - 0.5) * 16 * sc,
+            vy: Math.random() * 10 * sc,
+            life: 0.75,
+          });
+      }
+    }
+  }
+
+  /**
+   * চলমান লাফ আঁকা। নৌকার জলরেখার ওপরের (দূরের) লাফ নৌকার পেছনে (front=false, নদীর
+   * ঠিক পরে), নিচের (কাছের) লাফ নৌকার সামনে (front=true, ফাংশনের শেষে) — গভীরতার ক্রম ঠিক থাকে।
+   * @param {boolean} front
+   */
+  drawLeapers(front) {
+    const b = this.riverBand();
+    const sortY = b.y0 + b.h * 0.66;
+    const fj = this.fishJump,
+      dj = this.aquaDolphin;
+    if (fj && fj.yS > sortY === front) this.drawLeap(fj, false);
+    if (dj && dj.yS > sortY === front) this.drawLeap(dj, true);
+  }
+
+  /**
+   * একটি লাফের বর্তমান ফ্রেম। পানির রেখার ওপরের অংশই শুধু দেখা যায়।
+   * @param {any} j @param {boolean} dolphin
+   */
+  drawLeap(j, dolphin) {
+    const { ctx, sc } = this;
+    const len = j.len;
+    if (j.y > j.yS + 0.6 * len) return; // পুরোপুরি পানির নিচে — কিছুই আঁকা হয় না
+    ctx.save();
+    // শূন্যে থাকলে পানির ওপর হালকা ছায়া (উচ্চতার সাথে মিলিয়ে ফিকে হয়)
+    const hgt = j.yS - j.y;
+    if (hgt > 0) {
+      const a = 0.18 * (1 - Math.min(1, hgt / (1.5 * j.H)));
+      if (a > 0.01) {
+        ctx.fillStyle = "rgba(8,40,62," + a.toFixed(3) + ")";
+        ell(ctx, j.x, j.yS + 1.5 * sc, len * 0.4, len * 0.09);
+        ctx.fill();
+      }
+    }
+    // পানির রেখার ওপরের অংশই দেখা যাবে — নিচেরটা পানির ভেতরে
+    const half = len * 1.5 + 10 * sc,
+      x0 = j.x - half,
+      x1 = j.x + half,
+      top = Math.min(j.y, j.yS) - len * 2.5,
+      step = Math.max(4, 5 * sc);
+    const wl = (x) => j.yS + Math.sin(x * 0.09 + this.t * 5) * 0.5 * sc;
+    ctx.beginPath();
+    ctx.moveTo(x0, top);
+    ctx.lineTo(x1, top);
+    for (let x = x1; x > x0; x -= step) ctx.lineTo(x, wl(x));
+    ctx.lineTo(x0, wl(x0));
+    ctx.closePath();
+    ctx.clip();
+    ctx.translate(j.x, j.y);
+    ctx.scale(j.dir, 1);
+    ctx.rotate(j.ang);
+    const prog = Math.min(1, j.age / j.total);
+    if (dolphin) {
+      ctx.translate(8.5 * j.u, 0); // নকশার কেন্দ্র ≈ -৮.৫ একক
+      this.drawDolphinShape(j.u, Math.sin(j.age * 9) * 0.13);
+    } else {
+      ctx.translate(0.35 * j.L, 0); // মাছের কেন্দ্র ≈ -০.৩৫L
+      const wag = Math.sin(j.age * 17 + j.f.p) * 0.3 * (1 - 0.55 * prog);
+      this.drawFishShape(j.f, j.L, wag);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * মাছের আকৃতি আঁকা (নাক +x দিকে, কেন্দ্র মূলবিন্দুর কাছে)। নকশা আগের মতোই —
+   * আগে drawRiverAndBoat-এর লুপের ভেতরে ছিল, এখন শুধু লাফের সময় এখান থেকে ডাকা হয়।
+   */
+  drawFishShape(f, L, wag) {
+    const { ctx, t } = this;
+    // শরীরের পুরুত্বের নকশা (নাক থেকে লেজের গোড়া পর্যন্ত)
+    const prof = [
+      [0, 0],
+      [0.05, 0.2],
+      [0.2, 0.4],
+      [0.42, 0.47],
+      [0.68, 0.33],
+      [0.9, 0.17],
+      [1, 0.12],
+    ];
+    const hAt = (u) => {
+      for (let q = 1; q < prof.length; q++)
+        if (u <= prof[q][0]) {
+          const a = prof[q - 1],
+            b = prof[q],
+            k = (u - a[0]) / (b[0] - a[0]);
+          return lerp(a[1], b[1], k * k * (3 - 2 * k)) * L;
+        }
+      return prof[prof.length - 1][1] * L;
+    };
+    const xAt = (u) => L * (1 - 1.85 * u);
+    const cAt = (u) => wag * L * 0.55 * u * u; // লেজের দিকে শরীর বাঁকে
+    const us = [
+      0, 0.015, 0.04, 0.08, 0.13, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76,
+      0.84, 0.92, 1,
+    ];
+    const top = us.map((u) => [xAt(u), cAt(u) - hAt(u) * 0.95]);
+    const bot = us.map((u) => [xAt(u), cAt(u) + hAt(u) * 1.02]);
+    const tx = xAt(1),
+      tc = cAt(1),
+      tsw = wag * L * 0.9;
+
+    // কাঁটাযুক্ত লেজ (দুই ভাগ)
+    ctx.fillStyle = f.col.fin;
+    ctx.beginPath();
+    ctx.moveTo(tx + 0.1 * L, tc - 0.1 * L);
+    ctx.quadraticCurveTo(
+      tx - 0.3 * L,
+      tc - 0.4 * L + tsw * 0.4,
+      tx - 0.85 * L,
+      tc - 0.7 * L + tsw,
+    );
+    ctx.quadraticCurveTo(
+      tx - 0.5 * L,
+      tc - 0.2 * L + tsw * 0.6,
+      tx - 0.55 * L,
+      tc + tsw * 0.55,
+    );
+    ctx.quadraticCurveTo(
+      tx - 0.5 * L,
+      tc + 0.25 * L + tsw * 0.6,
+      tx - 0.85 * L,
+      tc + 0.7 * L + tsw,
+    );
+    ctx.quadraticCurveTo(
+      tx - 0.3 * L,
+      tc + 0.4 * L + tsw * 0.4,
+      tx + 0.1 * L,
+      tc + 0.1 * L,
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.3)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    [
+      [-0.85, -0.7],
+      [-0.6, -0.3],
+      [-0.55, 0],
+      [-0.6, 0.3],
+      [-0.85, 0.7],
+    ].forEach(([dx, dy]) => {
+      ctx.moveTo(tx + 0.05 * L, tc);
+      ctx.lineTo(tx + dx * L, tc + dy * L + tsw);
+    });
+    ctx.stroke();
+    // পিঠের পাখনা, পেটের পাখনা
+    const dA = top[6],
+      dB = top[10];
+    ctx.fillStyle = f.col.fin;
+    ctx.beginPath();
+    ctx.moveTo(dA[0], dA[1] + 0.06 * L);
+    ctx.quadraticCurveTo(
+      dA[0] - 0.05 * L,
+      dA[1] - 0.6 * L,
+      dA[0] - 0.35 * L,
+      dA[1] - 0.42 * L + wag * L * 0.1,
+    );
+    ctx.quadraticCurveTo(
+      dB[0] + 0.05 * L,
+      dB[1] - 0.2 * L,
+      dB[0],
+      dB[1] + 0.06 * L,
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bot[7][0], bot[7][1] - 0.05 * L);
+    ctx.lineTo(bot[7][0] - 0.2 * L, bot[7][1] + 0.38 * L);
+    ctx.lineTo(bot[9][0], bot[9][1] - 0.05 * L);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bot[11][0], bot[11][1] - 0.05 * L);
+    ctx.lineTo(bot[12][0] - 0.12 * L, bot[12][1] + 0.36 * L + wag * L * 0.1);
+    ctx.lineTo(bot[13][0], bot[13][1] - 0.05 * L);
+    ctx.closePath();
+    ctx.fill();
+
+    // শরীর
+    const body = () => {
+      ctx.beginPath();
+      ctx.moveTo(top[0][0], top[0][1]);
+      for (let q = 1; q < top.length; q++) ctx.lineTo(top[q][0], top[q][1]);
+      for (let q = bot.length - 1; q >= 0; q--)
+        ctx.lineTo(bot[q][0], bot[q][1]);
+      ctx.closePath();
+    };
+    // ধাপ ১: মাছের শরীরের গ্র্যাডিয়েন্ট শুধু রঙ ও আকার দিয়ে ঠিক হয় (প্রতি ফ্রেমে নতুন নয়)
+    const bg = gradient(
+      ctx,
+      `fishBody|${f.col.body}|${f.col.belly}|${quant(L, 0.5)}`,
+      () => {
+        const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+        g2.addColorStop(0, f.col.body);
+        g2.addColorStop(0.5, f.col.body);
+        g2.addColorStop(0.85, f.col.belly);
+        g2.addColorStop(1, f.col.belly);
+        return g2;
+      },
+    );
+    ctx.fillStyle = bg;
+    body();
+    ctx.fill();
+    const sg = gradient(ctx, `fishSheen|${quant(L, 0.5)}`, () => {
+      const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
+      g2.addColorStop(0, "rgba(0,20,40,.3)");
+      g2.addColorStop(0.45, "rgba(0,0,0,0)");
+      g2.addColorStop(1, "rgba(255,255,255,.18)");
+      return g2;
+    });
+    ctx.fillStyle = sg;
+    body();
+    ctx.fill();
+    // আঁশের ছাপ
+    ctx.strokeStyle = "rgba(255,255,255,.16)";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let cu = 0.26; cu < 0.85; cu += 0.085)
+      for (let ro = -1; ro <= 1; ro++) {
+        const ry = ro * 0.16 * L;
+        if (Math.abs(ry) > hAt(cu) * 0.8) continue;
+        const px = xAt(cu),
+          py = cAt(cu) + ry + (cu % 0.17 < 0.085 ? 0.07 * L : 0),
+          r = 0.1 * L;
+        ctx.moveTo(
+          px + Math.cos(Math.PI - 1.1) * r,
+          py + Math.sin(Math.PI - 1.1) * r,
+        );
+        ctx.arc(px, py, r, Math.PI - 1.1, Math.PI + 1.1);
+      }
+    ctx.stroke();
+    // কান্কো ও পার্শ্বরেখা
+    ctx.strokeStyle = "rgba(0,0,0,.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(xAt(0.2), cAt(0.2) - hAt(0.2) * 0.8);
+    ctx.quadraticCurveTo(
+      xAt(0.2) - 0.12 * L,
+      cAt(0.2),
+      xAt(0.2),
+      cAt(0.2) + hAt(0.2) * 0.8,
+    );
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.28)";
+    ctx.beginPath();
+    for (let q = 5; q < us.length - 1; q++) {
+      const px = xAt(us[q]),
+        py = cAt(us[q]) - 0.04 * L;
+      q === 5 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    // বুকের পাখনা (নড়ে)
+    ctx.save();
+    ctx.translate(xAt(0.24), cAt(0.24) + 0.14 * L);
+    ctx.rotate(-0.45 + Math.sin(t * 5 + f.p) * 0.3);
+    ctx.fillStyle = f.col.fin;
+    ell(ctx, -0.18 * L, 0, 0.26 * L, 0.07 * L);
+    ctx.fill();
+    ctx.restore();
+    // মুখ ও চোখ
+    ctx.strokeStyle = "rgba(0,0,0,.4)";
+    ctx.beginPath();
+    ctx.moveTo(xAt(0.005), cAt(0) + 0.05 * L);
+    ctx.lineTo(xAt(0.06), cAt(0.06) + 0.1 * L);
+    ctx.stroke();
+    const ex = xAt(0.1),
+      ey = cAt(0.1) - 0.1 * L;
+    ctx.fillStyle = "#f3ecd0";
+    ell(ctx, ex, ey, 0.105 * L, 0.105 * L);
+    ctx.fill();
+    ctx.fillStyle = "#101826";
+    ell(ctx, ex + 0.01 * L, ey, 0.065 * L, 0.065 * L);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ell(ctx, ex + 0.03 * L, ey - 0.025 * L, 0.02 * L, 0.02 * L);
+    ctx.fill();
+  }
+
+  /**
+   * ডলফিন আঁকা — পাশ থেকে বোতলনাক ডলফিন, নাক +x দিকে। u = ১ নকশা-একক কত px।
+   * নকশা-একক: নাক +৫০, লেজের গোড়া −৩২, ফ্লুকের ডগা −৬৭ (মোট ১১৭)।
+   * @param {number} u @param {number} bend লেজের ঝাঁকুনি (রেডিয়ান)
+   */
+  drawDolphinShape(u, bend) {
+    const { ctx } = this;
+    const P = dolphinPaths();
+    ctx.save();
+    ctx.scale(u, u);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    // পিঠ গাঢ় ইস্পাত-নীল → পেট প্রায় সাদা; ঘোরানো শরীরের সাথেই গ্র্যাডিয়েন্ট ঘোরে
+    const skin = gradient(ctx, "dolphinSkin", () => {
+      const g = ctx.createLinearGradient(0, -13, 0, 12.5);
+      g.addColorStop(0, "#3d5666");
+      g.addColorStop(0.3, "#5d7888");
+      g.addColorStop(0.56, "#8fa5b3");
+      g.addColorStop(0.78, "#cddae2");
+      g.addColorStop(1, "#f1f6f8");
+      return g;
+    });
+    // লেজ (গোড়ায় বাঁকে) — শরীরের পেছনে
+    ctx.save();
+    ctx.translate(-31, 0);
+    ctx.rotate(bend);
+    ctx.translate(31, 0);
+    ctx.fillStyle = skin;
+    ctx.fill(P.tail);
+    ctx.strokeStyle = "rgba(24,40,52,.42)";
+    ctx.lineWidth = 0.9;
+    ctx.stroke(P.tailEdge);
+    ctx.restore();
+    // পিঠের পাখনা (গোড়া শরীর ঢেকে দেয়)
+    ctx.fillStyle = "#4a6272";
+    ctx.fill(P.dorsal);
+    ctx.strokeStyle = "rgba(24,40,52,.4)";
+    ctx.lineWidth = 0.9;
+    ctx.stroke(P.dorsal);
+    // শরীর
+    ctx.fillStyle = skin;
+    ctx.fill(P.body);
+    ctx.strokeStyle = "rgba(24,40,52,.5)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke(P.bodyEdge);
+    // ভেজা চামড়ার ঝিলিক (পিঠ বরাবর)
+    ctx.strokeStyle = "rgba(255,255,255,.34)";
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(34, -7.6);
+    ctx.bezierCurveTo(22, -10.6, 5, -10.4, -14, -6.6);
+    ctx.stroke();
+    // বুকের পাখনা
+    ctx.fillStyle = "#566e7d";
+    ctx.fill(P.flipper);
+    ctx.strokeStyle = "rgba(24,40,52,.4)";
+    ctx.lineWidth = 0.9;
+    ctx.stroke(P.flipper);
+    // মুখের রেখা, ব্লোহোল, চোখ
+    ctx.strokeStyle = "rgba(24,38,50,.62)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(49.4, 1.7);
+    ctx.bezierCurveTo(45, 2.7, 40.5, 4, 36, 4.2);
+    ctx.quadraticCurveTo(34, 4.2, 33.2, 3.2); // মুখের কোণ সামান্য ওপরে — ডলফিনের "হাসি"
+    ctx.stroke();
+    ctx.fillStyle = "rgba(20,32,42,.55)";
+    ell(ctx, 23.5, -12, 1.7, 0.6);
+    ctx.fill();
+    ctx.fillStyle = "#0f1a22";
+    ell(ctx, 31.2, -1.9, 1.5, 1.5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ell(ctx, 31.7, -2.4, 0.5, 0.5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   /* ---------- Village River, Swimming Fish & Moored Swaying Boat ---------- */
   drawRiverAndBoat() {
     const { ctx, w, h, hz, sc, t } = this,
@@ -2666,228 +3440,8 @@ class Garden {
       ctx.stroke();
     }
 
-    // Swimming colorful fish of various sizes (underwater layer)
-    const activeFishes = 6 + Math.round(p * 6);
-    for (let i = 0; i < activeFishes; i++) {
-      const f = this.fishes[i];
-      const fx = f.x * w;
-      const fy = ry0 + rH * f.y + Math.sin(t * f.bobSpd + f.p) * f.bobAmp * sc;
-      const fs = f.s * sc * 7.2;
-      const wag = Math.sin(t * 9.5 + f.p) * 0.32;
-
-      ctx.save();
-      ctx.translate(fx, fy);
-      ctx.scale(f.dir, 1);
-      const L = fs;
-      // শরীরের পুরুত্বের নকশা (নাক থেকে লেজের গোড়া পর্যন্ত)
-      const prof = [
-        [0, 0],
-        [0.05, 0.2],
-        [0.2, 0.4],
-        [0.42, 0.47],
-        [0.68, 0.33],
-        [0.9, 0.17],
-        [1, 0.12],
-      ];
-      const hAt = (u) => {
-        for (let q = 1; q < prof.length; q++)
-          if (u <= prof[q][0]) {
-            const a = prof[q - 1],
-              b = prof[q],
-              k = (u - a[0]) / (b[0] - a[0]);
-            return lerp(a[1], b[1], k * k * (3 - 2 * k)) * L;
-          }
-        return prof[prof.length - 1][1] * L;
-      };
-      const xAt = (u) => L * (1 - 1.85 * u);
-      const cAt = (u) => wag * L * 0.55 * u * u; // লেজের দিকে শরীর বাঁকে
-      const us = [
-        0, 0.015, 0.04, 0.08, 0.13, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68,
-        0.76, 0.84, 0.92, 1,
-      ];
-      const top = us.map((u) => [xAt(u), cAt(u) - hAt(u) * 0.95]);
-      const bot = us.map((u) => [xAt(u), cAt(u) + hAt(u) * 1.02]);
-      const tx = xAt(1),
-        tc = cAt(1),
-        tsw = wag * L * 0.9;
-
-      // কাঁটাযুক্ত লেজ (দুই ভাগ)
-      ctx.fillStyle = f.col.fin;
-      ctx.beginPath();
-      ctx.moveTo(tx + 0.1 * L, tc - 0.1 * L);
-      ctx.quadraticCurveTo(
-        tx - 0.3 * L,
-        tc - 0.4 * L + tsw * 0.4,
-        tx - 0.85 * L,
-        tc - 0.7 * L + tsw,
-      );
-      ctx.quadraticCurveTo(
-        tx - 0.5 * L,
-        tc - 0.2 * L + tsw * 0.6,
-        tx - 0.55 * L,
-        tc + tsw * 0.55,
-      );
-      ctx.quadraticCurveTo(
-        tx - 0.5 * L,
-        tc + 0.25 * L + tsw * 0.6,
-        tx - 0.85 * L,
-        tc + 0.7 * L + tsw,
-      );
-      ctx.quadraticCurveTo(
-        tx - 0.3 * L,
-        tc + 0.4 * L + tsw * 0.4,
-        tx + 0.1 * L,
-        tc + 0.1 * L,
-      );
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,.3)";
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      [
-        [-0.85, -0.7],
-        [-0.6, -0.3],
-        [-0.55, 0],
-        [-0.6, 0.3],
-        [-0.85, 0.7],
-      ].forEach(([dx, dy]) => {
-        ctx.moveTo(tx + 0.05 * L, tc);
-        ctx.lineTo(tx + dx * L, tc + dy * L + tsw);
-      });
-      ctx.stroke();
-      // পিঠের পাখনা, পেটের পাখনা
-      const dA = top[6],
-        dB = top[10];
-      ctx.fillStyle = f.col.fin;
-      ctx.beginPath();
-      ctx.moveTo(dA[0], dA[1] + 0.06 * L);
-      ctx.quadraticCurveTo(
-        dA[0] - 0.05 * L,
-        dA[1] - 0.6 * L,
-        dA[0] - 0.35 * L,
-        dA[1] - 0.42 * L + wag * L * 0.1,
-      );
-      ctx.quadraticCurveTo(
-        dB[0] + 0.05 * L,
-        dB[1] - 0.2 * L,
-        dB[0],
-        dB[1] + 0.06 * L,
-      );
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(bot[7][0], bot[7][1] - 0.05 * L);
-      ctx.lineTo(bot[7][0] - 0.2 * L, bot[7][1] + 0.38 * L);
-      ctx.lineTo(bot[9][0], bot[9][1] - 0.05 * L);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(bot[11][0], bot[11][1] - 0.05 * L);
-      ctx.lineTo(bot[12][0] - 0.12 * L, bot[12][1] + 0.36 * L + wag * L * 0.1);
-      ctx.lineTo(bot[13][0], bot[13][1] - 0.05 * L);
-      ctx.closePath();
-      ctx.fill();
-
-      // শরীর
-      const body = () => {
-        ctx.beginPath();
-        ctx.moveTo(top[0][0], top[0][1]);
-        for (let q = 1; q < top.length; q++) ctx.lineTo(top[q][0], top[q][1]);
-        for (let q = bot.length - 1; q >= 0; q--)
-          ctx.lineTo(bot[q][0], bot[q][1]);
-        ctx.closePath();
-      };
-      // ধাপ ১: মাছের শরীরের গ্র্যাডিয়েন্ট শুধু রঙ ও আকার দিয়ে ঠিক হয় (প্রতি ফ্রেমে নতুন নয়)
-      const bg = gradient(
-        ctx,
-        `fishBody|${f.col.body}|${f.col.belly}|${quant(L, 0.5)}`,
-        () => {
-          const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
-          g2.addColorStop(0, f.col.body);
-          g2.addColorStop(0.5, f.col.body);
-          g2.addColorStop(0.85, f.col.belly);
-          g2.addColorStop(1, f.col.belly);
-          return g2;
-        },
-      );
-      ctx.fillStyle = bg;
-      body();
-      ctx.fill();
-      const sg = gradient(ctx, `fishSheen|${quant(L, 0.5)}`, () => {
-        const g2 = ctx.createLinearGradient(0, -0.5 * L, 0, 0.5 * L);
-        g2.addColorStop(0, "rgba(0,20,40,.3)");
-        g2.addColorStop(0.45, "rgba(0,0,0,0)");
-        g2.addColorStop(1, "rgba(255,255,255,.18)");
-        return g2;
-      });
-      ctx.fillStyle = sg;
-      body();
-      ctx.fill();
-      // আঁশের ছাপ
-      ctx.strokeStyle = "rgba(255,255,255,.16)";
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      for (let cu = 0.26; cu < 0.85; cu += 0.085)
-        for (let ro = -1; ro <= 1; ro++) {
-          const ry = ro * 0.16 * L;
-          if (Math.abs(ry) > hAt(cu) * 0.8) continue;
-          const px = xAt(cu),
-            py = cAt(cu) + ry + (cu % 0.17 < 0.085 ? 0.07 * L : 0),
-            r = 0.1 * L;
-          ctx.moveTo(
-            px + Math.cos(Math.PI - 1.1) * r,
-            py + Math.sin(Math.PI - 1.1) * r,
-          );
-          ctx.arc(px, py, r, Math.PI - 1.1, Math.PI + 1.1);
-        }
-      ctx.stroke();
-      // কান্কো ও পার্শ্বরেখা
-      ctx.strokeStyle = "rgba(0,0,0,.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(xAt(0.2), cAt(0.2) - hAt(0.2) * 0.8);
-      ctx.quadraticCurveTo(
-        xAt(0.2) - 0.12 * L,
-        cAt(0.2),
-        xAt(0.2),
-        cAt(0.2) + hAt(0.2) * 0.8,
-      );
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,.28)";
-      ctx.beginPath();
-      for (let q = 5; q < us.length - 1; q++) {
-        const px = xAt(us[q]),
-          py = cAt(us[q]) - 0.04 * L;
-        q === 5 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-      // বুকের পাখনা (নড়ে)
-      ctx.save();
-      ctx.translate(xAt(0.24), cAt(0.24) + 0.14 * L);
-      ctx.rotate(-0.45 + Math.sin(t * 5 + f.p) * 0.3);
-      ctx.fillStyle = f.col.fin;
-      ell(ctx, -0.18 * L, 0, 0.26 * L, 0.07 * L);
-      ctx.fill();
-      ctx.restore();
-      // মুখ ও চোখ
-      ctx.strokeStyle = "rgba(0,0,0,.4)";
-      ctx.beginPath();
-      ctx.moveTo(xAt(0.005), cAt(0) + 0.05 * L);
-      ctx.lineTo(xAt(0.06), cAt(0.06) + 0.1 * L);
-      ctx.stroke();
-      const ex = xAt(0.1),
-        ey = cAt(0.1) - 0.1 * L;
-      ctx.fillStyle = "#f3ecd0";
-      ell(ctx, ex, ey, 0.105 * L, 0.105 * L);
-      ctx.fill();
-      ctx.fillStyle = "#101826";
-      ell(ctx, ex + 0.01 * L, ey, 0.065 * L, 0.065 * L);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.85)";
-      ell(ctx, ex + 0.03 * L, ey - 0.025 * L, 0.02 * L, 0.02 * L);
-      ctx.fill();
-      ctx.restore();
-    }
+    // পানির নিচের মাছ এখন একদম অদৃশ্য: তাদের সাঁতার (update()-এ) চলতেই থাকে,
+    // কিন্তু আঁকা হয় না। মাছ শুধু লাফের সময় দেখা যায় — drawLeapers() (নদীর পরে)।
 
     // Translucent water sheen over the fish so they look submerged
     ctx.fillStyle = "rgba(130, 210, 245, 0.22)";
@@ -2913,6 +3467,8 @@ class Garden {
       });
     }
     ctx.restore();
+    // লাফানো মাছ ও ডলফিন (দূরের): পানির রেখার ওপরের অংশই দেখা যায়; নৌকার পেছনে
+    this.drawLeapers(false);
     this.drawDucks(ry0, rH);
     // Riverbank kash flowers (কাশফুল) swaying in the wind
     [0.06, 0.31, 0.92].forEach((rx, gIdx) => {
@@ -3306,6 +3862,8 @@ class Garden {
       y: boatY + lxLocal * Math.sin(tilt) + lyLocal * Math.cos(tilt),
     };
     ctx.restore();
+    // কাছের লাফ নৌকার সামনে আঁকা হয়
+    this.drawLeapers(true);
   }
 
   /* ---------- Ducks floating on the river (day only, fade out at night) ---------- */
@@ -3829,8 +4387,8 @@ class Garden {
       return true;
     });
     this.ripples = this.ripples.filter((r) => {
-      r.r += dt * 22 * sc;
-      const k = r.r / (16 * sc);
+      r.r += dt * 22 * sc * (r.s || 1); // r.s/r.m ঐচ্ছিক — ডলফিনের বড় রিংয়ের জন্য
+      const k = r.r / ((r.m || 16) * sc);
       if (k >= 1) return false;
       ctx.strokeStyle = `rgba(200,235,255,${0.7 * (1 - k)})`;
       ctx.lineWidth = 1;
@@ -5148,6 +5706,9 @@ function route() {
 (function boot() {
   app.adapter = new LocalAdapter();
   garden = new Garden($("#garden"), { onHover: showTip });
+  // টেস্ট/ডিবাগের জন্য ইনস্ট্যান্স রেফারেন্স — কোনো আচরণ বদলায় না,
+  // শুধু test/smoke.mjs নদীর লাফ/ডলফিন সরাসরি চালিয়ে যাচাই করতে পারে।
+  if (typeof window !== "undefined") window.__plgGarden = garden;
   app.adapter.subscribe((map) => {
     app.days = map;
     refresh();
