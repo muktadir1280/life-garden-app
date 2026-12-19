@@ -1815,7 +1815,9 @@ class Garden {
           dy = b.y - a.y,
           m = Math.hypot(dx, dy) || 1,
           u = i / N,
-          w = lerp(3.3, 1.55, Math.pow(u, 0.7)) / 2;
+          w =
+            (lerp(3.3, 1.55, Math.pow(u, 0.7)) / 2) *
+            lerp(1.3, 1, clamp((P.L - 14) / 10));
         return { x: p.x + (-dy / m) * w * sgn, y: p.y + (dx / m) * w * sgn };
       });
     const A = side(1),
@@ -5081,7 +5083,16 @@ const EG_POSE = {
   land: { x: 13.5, y: -27, L: 15, sa: 1.9, b: 0.35, by: -22, bx: 0, ba: -0.5 },
   stand: { x: 11, y: -44, L: 25, sa: 0, b: 0.1, by: -22, bx: 0, ba: -0.32 },
   walk: { x: 13, y: -42, L: 24.5, sa: 0, b: 0.22, by: -22, bx: 0, ba: -0.3 },
-  stalk: { x: 22, y: -27, L: 21, sa: -2.4, b: 1.15, by: -19, bx: 2, ba: -0.1 },
+  stalk: {
+    x: 23.5,
+    y: -25,
+    L: 18.5,
+    sa: -1.5,
+    b: 1.0,
+    by: -19,
+    bx: 2.5,
+    ba: -0.05,
+  },
   strike: { x: 27.5, y: 5, L: 24, sa: -2.4, b: 1.3, by: -16.5, bx: 5, ba: 0.3 },
   lift: { x: 16, y: -31, L: 24, sa: -1.2, b: 0.9, by: -20, bx: 1.5, ba: -0.18 },
   up: { x: 11.5, y: -42, L: 25, sa: 0, b: 0.4, by: -22, bx: 0, ba: -0.32 },
