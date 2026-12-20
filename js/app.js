@@ -221,7 +221,7 @@ class Garden {
     this.hits = [];
     this.boatLantern = null;
     // নদীর অ্যানিমেশন: পানির নিচে মাছ অদৃশ্য — শুধু লাফের সময় দেখা যায়; মাঝে মাঝে ডলফিন।
-    // নতুন কোনো rAF/টাইমার নয় — বিদ্যমান update() থেকেই চলে, তাই দৃশ্য অদৃশ্য হলে
+    // নতু কোনো rAF/টাইমার নয় — বিদ্যমান update() থেকেই চলে, তাই দৃশ্য অদৃশ্য হলে
     // স্বয়ংক্রিয়ভাবে থেমে যায়, ডুপ্লিকেট লুপ বা মেমরি-লিক হয় না।
     this.fishJump = null;
     this.fishJumpWait = aquaWait(AQUA_TIMING.fishFirst);
@@ -364,6 +364,7 @@ class Garden {
     if (changed) {
       this.staticLayers.clear();
       this.labelSprites.clear();
+      this.ghatCache?.clear(); // ঘাটের স্প্রাইট — পুরনো আকারের ক্যানভাস টিকে থাকবে না
       this.fishJump = null; // আকার বদলালে চলমান লাফ বাতিল — অবস্থান পুরনো পিক্সেলে ছিল
       this.aquaDolphin = null;
     }
@@ -508,7 +509,7 @@ class Garden {
       }
     }
 
-    // নদীর অ্যানিমেশন: মাছের লাফ ও ডলফিন (এখানে টাইমার/স্থিতি এগোয়)
+    // নদীর অ্যানিমেশন: মাছের লাফ ও শুশুক (এখানে টাইমার/স্থিতি এগোয়)
     this.updateAquatic(dt);
 
     // ---- রাত নামল না ভোর হলো? (hysteresis দিয়ে, যেন বারবার না বদলায়) ----
@@ -1120,17 +1121,13 @@ class Garden {
     ctx.scale(e.face, 1);
     ctx.rotate(lerp(e.pitch, tilt, up)); // flying = level, perched = tilted up
     ctx.translate(1.5 * s, -1.6 * s); // feet -> body centre
-    const wingA = lerp(-0.5 + Math.sin(t * 34) * 1.5, -1.62, up);
+    const wingA = lerp(-0.5 + Math.sin(t * 34) * 1.5, -1.5, up);
     const wing = (ang, col) => {
       ctx.save();
-      ctx.translate(0.2 * s, lerp(-1, -0.45, up) * s); // বসা অবস্থায় ডানার গোড়া নিচে নামে
+      ctx.translate(0.2 * s, -1 * s);
       ctx.rotate(ang);
       ctx.fillStyle = col;
-      const W = lerp(1.45, 0.95, up) * s; // বসা অবস্থায় ডানা সরু হয়
-      ctx.beginPath();
-      ctx.moveTo(0, 0.2 * s);
-      ctx.bezierCurveTo(W, -1.2 * s, W * 0.9, -4.2 * s, 0, -5.9 * s); // ছুঁচালো আগা
-      ctx.bezierCurveTo(-W * 0.9, -4.2 * s, -W, -1.2 * s, 0, 0.2 * s);
+      ell(ctx, 0, -2.6 * s, 1.45 * s, 2.9 * s);
       ctx.fill();
       ctx.restore();
     };
@@ -1144,7 +1141,7 @@ class Garden {
     ctx.closePath();
     ctx.fill();
     // far wing (behind the body)
-    wing(wingA + 0.25 * (1 - up), "#0c6b7e");
+    wing(wingA + 0.25, "#0c6b7e");
     // body, blue back, bright rump, white throat
     ctx.fillStyle = "#b1622f";
     ell(ctx, 0, 0.3 * s, 4.5 * s, 2.5 * s);
@@ -1815,9 +1812,7 @@ class Garden {
           dy = b.y - a.y,
           m = Math.hypot(dx, dy) || 1,
           u = i / N,
-          w =
-            (lerp(3.3, 1.55, Math.pow(u, 0.7)) / 2) *
-            lerp(1.3, 1, clamp((P.L - 14) / 10));
+          w = lerp(3.3, 1.55, Math.pow(u, 0.7)) / 2;
         return { x: p.x + (-dy / m) * w * sgn, y: p.y + (dx / m) * w * sgn };
       });
     const A = side(1),
@@ -2966,7 +2961,7 @@ class Garden {
   /** ডলফিনের লাফ — মাছের চেয়ে অনেক কম বার, বড় স্প্ল্যাশ (force.dir শুধু টেস্টের জন্য)। */
   startAquaDolphin(force = {}) {
     const { sc } = this;
-    const len = 42 * sc; // নাক থেকে লেজের ডগা — আগের ডলফিনের চেয়ে ছোট, খালি জায়গায় নামে
+    const len = 42 * sc; // নাক থেকে লেজের ডগা — আগের শুশুকের চেয়ে ছোট, খালি জায়গায় নামে
     const H = len * (0.55 + 0.3 * Math.random());
     const D = len * (2.3 + 0.9 * Math.random());
     const j = this.planLeap({
@@ -3476,6 +3471,8 @@ class Garden {
     // লাফানো মাছ ও ডলফিন (দূরের): পানির রেখার ওপরের অংশই দেখা যায়; নৌকার পেছনে
     this.drawLeapers(false);
     this.drawDucks(ry0, rH);
+    // Foreground landing is drawn after river animals so ducks pass behind its deck.
+    this.drawGhat(ry1);
     // Riverbank kash flowers (কাশফুল) swaying in the wind
     [0.06, 0.31, 0.92].forEach((rx, gIdx) => {
       const baseX = w * rx,
@@ -3613,6 +3610,13 @@ class Garden {
     const bobY = Math.sin(t * 1.45) * 2.1 * sc;
     const driftX = Math.cos(t * 0.95) * 3.8 * sc;
     const tilt = Math.sin(t * 1.25 + 0.4) * 0.045;
+    // Give the moored boat more breathing room from the post in the normal
+    // desktop windowed view. Mobile and either fullscreen mode keep the
+    // original placement exactly as before.
+    const windowedDesktop =
+      !this.coarse &&
+      !document.fullscreenElement &&
+      !document.body.classList.contains("garden-fullscreen-fallback");
     const boatX = w * 0.19 + driftX;
     const boatY = ry0 + rH * 0.62 + bobY;
 
@@ -3873,6 +3877,203 @@ class Garden {
   }
 
   /* ---------- Ducks floating on the river (day only, fade out at night) ---------- */
+  /**
+   * নদীর সামনের পাড়ে ছোট স্থির ঘাট (ধাপ + বাঁশের পাটাতন)। একবার অফস্ক্রিনে আঁকা হয়,
+   * প্রতি ফ্রেমে শুধু একটা drawImage — কোনো লুপ, গ্র্যাডিয়েন্ট বা shadowBlur নেই।
+   * দিন/রাতের রং আলাদা করে লাগে না: ফ্রেমের শেষে বিদ্যমান source-atop টিন্ট সবকিছুর ওপর পড়ে।
+   * কী-তে আকার (sc) ও dpr আছে, আর resize()-এ ক্যাশ ফেলে দেওয়া হয় — পুরনো ছবি টিকে না।
+   * @param {number} ry1 নদীর সামনের কিনারার y
+   */
+  drawGhat(ry1) {
+    const { ctx, w, sc } = this,
+      dpr = this.dpr || 1,
+      // Keep the landing visually subordinate to the boat, rope and bamboo posts.
+      // Narrow canvases receive a smaller scale to avoid crowding on mobile.
+      ghatScale = sc * (w < 600 ? 0.48 : 0.64),
+      halfW = 31 * ghatScale,
+      windowedDesktop =
+        !this.coarse &&
+        !document.fullscreenElement &&
+        !document.body.classList.contains("garden-fullscreen-fallback"),
+      // Shift only the landing left in a normal desktop window; keep the
+      // moored boat at its original anchor and preserve mobile/fullscreen layout.
+      cx =
+        Math.max(w * 0.135, w * 0.06 + 24 * sc + halfW) -
+        9 * sc -
+        (w < 600 && !document.fullscreenElement ? -5 * sc : 0);
+
+    if (cx + halfW > w * 0.3) return;
+
+    // A small rural timber landing: the deck projects from the grassy bank
+    // into the river, with a tapered perspective and cached, lightweight art.
+    const bw = Math.ceil(64 * ghatScale),
+      bh = Math.ceil(43 * ghatScale),
+      spr = cachedCanvas(
+        `ghat-wooden-landing-compact|${bw}|${bh}|${quant(ghatScale, 0.01)}|${dpr}`,
+        bw,
+        bh,
+        dpr,
+        (c) => {
+          const u = ghatScale;
+          c.translate(bw / 2, bh - 2 * u);
+          c.lineCap = "round";
+          c.lineJoin = "round";
+
+          // Soft shadow under the landing, partly blending into the water.
+          c.fillStyle = "rgba(24,48,43,.24)";
+          c.beginPath();
+          c.moveTo(-25 * u, -1 * u);
+          c.lineTo(-17 * u, -35 * u);
+          c.quadraticCurveTo(0, -39 * u, 17 * u, -35 * u);
+          c.lineTo(25 * u, -1 * u);
+          c.closePath();
+          c.fill();
+
+          // Dark support beams visible beneath the deck.
+          [-19, 19].forEach((x) => {
+            c.strokeStyle = "#55402a";
+            c.lineWidth = 3.2 * u;
+            c.beginPath();
+            c.moveTo(x * u, -3 * u);
+            c.lineTo(x * 0.68 * u, -31 * u);
+            c.stroke();
+            c.strokeStyle = "rgba(205,166,105,.55)";
+            c.lineWidth = Math.max(0.6, 0.75 * u);
+            c.beginPath();
+            c.moveTo((x - 0.7) * u, -5 * u);
+            c.lineTo((x * 0.68 - 0.7) * u, -29 * u);
+            c.stroke();
+          });
+
+          // Trapezoid deck, wider at the bank and narrower over the river.
+          c.fillStyle = "#59402a";
+          c.beginPath();
+          c.moveTo(-25 * u, 0);
+          c.lineTo(25 * u, 0);
+          c.lineTo(16 * u, -34 * u);
+          c.quadraticCurveTo(0, -37 * u, -16 * u, -34 * u);
+          c.closePath();
+          c.fill();
+
+          const deck = c.createLinearGradient(0, -36 * u, 0, 0);
+          deck.addColorStop(0, "#a77b4d");
+          deck.addColorStop(0.48, "#93683f");
+          deck.addColorStop(1, "#795333");
+          c.fillStyle = deck;
+          c.beginPath();
+          c.moveTo(-22.5 * u, -1.2 * u);
+          c.lineTo(22.5 * u, -1.2 * u);
+          c.lineTo(14.5 * u, -33 * u);
+          c.quadraticCurveTo(0, -35.5 * u, -14.5 * u, -33 * u);
+          c.closePath();
+          c.fill();
+
+          // Individual crosswise planks with subtle gaps and worn highlights.
+          for (let i = 0; i < 6; i++) {
+            const t = i / 5,
+              y = (-4 - t * 27) * u,
+              half = (21.5 - t * 7.1) * u,
+              shade = [
+                "#a77b4c",
+                "#997047",
+                "#ad8050",
+                "#91663e",
+                "#a47749",
+                "#8d623b",
+              ][i];
+            c.fillStyle = shade;
+            c.beginPath();
+            c.moveTo(-half, y - 1.8 * u);
+            c.quadraticCurveTo(0, y - 2.4 * u, half, y - 1.8 * u);
+            c.lineTo(half + 0.2 * u, y + 1.2 * u);
+            c.quadraticCurveTo(0, y + 1.8 * u, -half - 0.2 * u, y + 1.2 * u);
+            c.closePath();
+            c.fill();
+
+            c.strokeStyle = "rgba(55,39,25,.42)";
+            c.lineWidth = Math.max(0.45, 0.65 * u);
+            c.beginPath();
+            c.moveTo(-half * 0.92, y + 1.35 * u);
+            c.quadraticCurveTo(0, y + 1.9 * u, half * 0.92, y + 1.35 * u);
+            c.stroke();
+
+            // Fine wood grain, kept sparse so it stays clean on mobile.
+            c.strokeStyle = "rgba(225,185,125,.38)";
+            c.lineWidth = Math.max(0.4, 0.55 * u);
+            c.beginPath();
+            c.moveTo(-half * 0.55, y - 0.7 * u);
+            c.quadraticCurveTo(0, y - 1.15 * u, half * 0.45, y - 0.65 * u);
+            c.stroke();
+          }
+
+          // Two simple bamboo handrail posts at the far end, not a full railing.
+          [-13.5, 13.5].forEach((x, i) => {
+            c.strokeStyle = "rgba(42,35,23,.28)";
+            c.lineWidth = 3.2 * u;
+            c.beginPath();
+            c.moveTo((x + 0.8) * u, -29 * u);
+            c.lineTo((x + 0.8) * u, -42 * u);
+            c.stroke();
+
+            c.strokeStyle = i ? "#8c7548" : "#a08755";
+            c.lineWidth = 2.1 * u;
+            c.beginPath();
+            c.moveTo(x * u, -29 * u);
+            c.lineTo((x - 0.5) * u, -42 * u);
+            c.stroke();
+
+            c.strokeStyle = "rgba(225,198,139,.7)";
+            c.lineWidth = Math.max(0.45, 0.6 * u);
+            c.beginPath();
+            c.moveTo((x - 0.5) * u, -33 * u);
+            c.lineTo((x + 0.5) * u, -33.3 * u);
+            c.moveTo((x - 0.5) * u, -38 * u);
+            c.lineTo((x + 0.5) * u, -38.3 * u);
+            c.stroke();
+          });
+
+          // A short mooring peg at the bank-side corner.
+          c.strokeStyle = "#5c432b";
+          c.lineWidth = 2.2 * u;
+          c.beginPath();
+          c.moveTo(-23 * u, -1 * u);
+          c.lineTo(-24 * u, -10 * u);
+          c.stroke();
+
+          // Small stones and a little grass at the bank connection.
+          [
+            [-28, -1, 1.8],
+            [28, -1, 1.6],
+            [-25, -5, 1.1],
+            [25, -6, 1.2],
+          ].forEach(([x, y, r], i) => {
+            c.fillStyle = i % 2 ? "#8c8064" : "#b0a184";
+            c.beginPath();
+            c.ellipse(x * u, y * u, r * u, r * 0.65 * u, 0, 0, Math.PI * 2);
+            c.fill();
+          });
+
+          // Thin waterline glints and ripples around the end of the platform.
+          c.strokeStyle = "rgba(226,247,250,.62)";
+          c.lineWidth = Math.max(0.55, 0.75 * u);
+          c.beginPath();
+          c.moveTo(-18 * u, -35.5 * u);
+          c.quadraticCurveTo(0, -38 * u, 18 * u, -35.5 * u);
+          c.stroke();
+          c.strokeStyle = "rgba(44,125,151,.42)";
+          c.lineWidth = Math.max(0.55, 0.7 * u);
+          c.beginPath();
+          c.ellipse(0, -35 * u, 23 * u, 2.1 * u, 0, 0.12, Math.PI - 0.12);
+          c.stroke();
+        },
+        (this.ghatCache ||= new Map()),
+        2,
+      ),
+      bank = ry1 + Math.sin(cx * 0.01 + 2.4) * 2.8 * ghatScale;
+
+    ctx.drawImage(spr.canvas, cx - bw / 2, bank - bh + 2 * ghatScale, bw, bh);
+  }
+
   drawDucks(ry0, rH) {
     drawDucks(this, ry0, rH);
   } // ধাপ ২: বাস্তব কোড render/animals/livestock.js-এ
@@ -5083,16 +5284,7 @@ const EG_POSE = {
   land: { x: 13.5, y: -27, L: 15, sa: 1.9, b: 0.35, by: -22, bx: 0, ba: -0.5 },
   stand: { x: 11, y: -44, L: 25, sa: 0, b: 0.1, by: -22, bx: 0, ba: -0.32 },
   walk: { x: 13, y: -42, L: 24.5, sa: 0, b: 0.22, by: -22, bx: 0, ba: -0.3 },
-  stalk: {
-    x: 23.5,
-    y: -25,
-    L: 18.5,
-    sa: -1.5,
-    b: 1.0,
-    by: -19,
-    bx: 2.5,
-    ba: -0.05,
-  },
+  stalk: { x: 22, y: -27, L: 21, sa: -2.4, b: 1.15, by: -19, bx: 2, ba: -0.1 },
   strike: { x: 27.5, y: 5, L: 24, sa: -2.4, b: 1.3, by: -16.5, bx: 5, ba: 0.3 },
   lift: { x: 16, y: -31, L: 24, sa: -1.2, b: 0.9, by: -20, bx: 1.5, ba: -0.18 },
   up: { x: 11.5, y: -42, L: 25, sa: 0, b: 0.4, by: -22, bx: 0, ba: -0.32 },
@@ -5193,7 +5385,15 @@ $("#themeBtn").onclick = () => {
 function currentMap() {
   if (app.route === "public" && !Object.keys(app.days).length)
     return demoData();
-  return app.draft ? { ...app.days, [app.draft.date]: app.draft } : app.days;
+  if (!app.draft) return app.days;
+  // চেক-ইনের খসড়া তখনই বাগানের হিসাবে ঢুকবে যখন তাতে সত্যিই কিছু লেখা আছে।
+  // ফাঁকা খসড়া (যেমন চেক-ইন পেজ শুধু খুললে তৈরি হয়) আজকের দিনকে "০ ঘণ্টা স্ক্রিন-টাইমের লগড দিন"
+  // বানিয়ে ফেলত — তাতে গড় নেমে যেত আর পাতা ঝরা বন্ধ হয়ে যেত। সেভ করার সময়ও ফাঁকা দিন মুছে যায়
+  // (core/storage.js), তাই বাগানও একই নিয়ম মানছে।
+  const { [app.draft.date]: _saved, ...rest } = app.days;
+  return isBlankDay(app.draft)
+    ? rest
+    : { ...rest, [app.draft.date]: app.draft };
 }
 
 function refresh() {
@@ -5722,7 +5922,7 @@ function route() {
   app.adapter = new LocalAdapter();
   garden = new Garden($("#garden"), { onHover: showTip });
   // টেস্ট/ডিবাগের জন্য ইনস্ট্যান্স রেফারেন্স — কোনো আচরণ বদলায় না,
-  // শুধু test/smoke.mjs নদীর লাফ/ডলফিন সরাসরি চালিয়ে যাচাই করতে পারে।
+  // শুধু test/smoke.mjs নদীর লাফ/শুশুক সরাসরি চালিয়ে যাচাই করতে পারে।
   if (typeof window !== "undefined") window.__plgGarden = garden;
   app.adapter.subscribe((map) => {
     app.days = map;
