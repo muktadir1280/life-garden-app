@@ -1121,13 +1121,17 @@ class Garden {
     ctx.scale(e.face, 1);
     ctx.rotate(lerp(e.pitch, tilt, up)); // flying = level, perched = tilted up
     ctx.translate(1.5 * s, -1.6 * s); // feet -> body centre
-    const wingA = lerp(-0.5 + Math.sin(t * 34) * 1.5, -1.5, up);
+    const wingA = lerp(-0.5 + Math.sin(t * 34) * 1.5, -1.62, up);
     const wing = (ang, col) => {
       ctx.save();
-      ctx.translate(0.2 * s, -1 * s);
+      ctx.translate(0.2 * s, lerp(-1, -0.45, up) * s); // বসা অবস্থায় ডানার গোড়া নিচে নামে
       ctx.rotate(ang);
       ctx.fillStyle = col;
-      ell(ctx, 0, -2.6 * s, 1.45 * s, 2.9 * s);
+      const W = lerp(1.45, 0.95, up) * s; // বসা অবস্থায় ডানা সরু হয়
+      ctx.beginPath();
+      ctx.moveTo(0, 0.2 * s);
+      ctx.bezierCurveTo(W, -1.2 * s, W * 0.9, -4.2 * s, 0, -5.9 * s); // ছুঁচালো আগা
+      ctx.bezierCurveTo(-W * 0.9, -4.2 * s, -W, -1.2 * s, 0, 0.2 * s);
       ctx.fill();
       ctx.restore();
     };
@@ -1141,7 +1145,7 @@ class Garden {
     ctx.closePath();
     ctx.fill();
     // far wing (behind the body)
-    wing(wingA + 0.25, "#0c6b7e");
+    wing(wingA + 0.25 * (1 - up), "#0c6b7e");
     // body, blue back, bright rump, white throat
     ctx.fillStyle = "#b1622f";
     ell(ctx, 0, 0.3 * s, 4.5 * s, 2.5 * s);
