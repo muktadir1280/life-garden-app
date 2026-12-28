@@ -8,7 +8,15 @@ import { todayKey, parseKey, num } from "../../lib/util.js";
 import { $ } from "../../lib/dom.js";
 import { K } from "../../reports/keys.js";
 import { readT } from "../../reports/time.js";
-import { raw, days, load, info, describe, safe } from "../../reports/store.js";
+import {
+  raw,
+  days,
+  load,
+  info,
+  describe,
+  safe,
+  setCharts,
+} from "../../reports/store.js";
 import { injectCss } from "../../reports/styles.js";
 import { yearCols, colsFor, renderYear } from "../../reports/year.js";
 import { bookDetail, readSlotW, renderReading } from "../../reports/reading.js";
@@ -299,6 +307,7 @@ export function renderCharts() {
     safe,
   );
 }
+setCharts(renderCharts); // sleep.js / pages.js সেভ করার পর এই ফাংশনই ডাকে
 export function tick() {
   const r = localStorage.getItem(K.data);
   if (r !== raw || tick.day !== todayKey()) {

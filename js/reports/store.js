@@ -25,6 +25,15 @@ export const SCREEN_OK = Number.isFinite(+CONFIG?.screenOk) ? +CONFIG.screenOk :
 export const HELP = `<details class="plg-help"><summary>How is this calculated?</summary><div>${SCORE_TEXT}</div></details>`;
 
 /** নিরাপদে চালানো — একটি রিপোর্ট ভাঙলে বাকিগুলো চলবে @param {() => void} f */
+// গ্রাফ/কার্ড আবার আঁকার হুক। renderCharts আসলে ui/reports/init.js-এ থাকে, আর সেই ফাইল
+// sleep.js/pages.js-কে import করে — উল্টো import করলে চক্র (circular import) হতো।
+// তাই init.js চালু হওয়ার সময় নিজের renderCharts এখানে নিবন্ধন করে; বাকিরা এখান থেকে ডাকে।
+let chartsFn = () => {};
+export const setCharts = (fn) => {
+  chartsFn = typeof fn === "function" ? fn : () => {};
+};
+export const renderCharts = () => chartsFn();
+
 export const safe = (f) => {
   try {
     f();

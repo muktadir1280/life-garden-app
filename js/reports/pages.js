@@ -7,7 +7,7 @@
 import { clamp, todayKey, addDays, num } from "../lib/util.js";
 import { $ } from "../lib/dom.js";
 import { K } from "./keys.js";
-import { parseMap, load, pagesOf } from "./store.js";
+import { parseMap, load, pagesOf, renderCharts } from "./store.js";
 
 export const pg = { date: null, timer: 0, input: null, bar: null, hint: null };
 export function savePages(date, n) {

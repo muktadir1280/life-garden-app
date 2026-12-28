@@ -16,7 +16,7 @@ import {
   readT,
   writeT,
 } from "./time.js";
-import { days, parseMap, load } from "./store.js";
+import { days, parseMap, load, renderCharts } from "./store.js";
 import { GUIDE } from "../data/guide.js";
 
 export const slp = { date: null, root: null };
