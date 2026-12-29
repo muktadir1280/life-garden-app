@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+const source=readFileSync(new URL("../service-worker.js",import.meta.url),"utf8");
+function worker(){
+  const handlers={},buckets=new Map(),calls={network:[],deleted:[],skip:0,claim:0,assets:[]};
+  const key=(req)=>typeof req==="string"?req:req.url;
+  function bucket(name){if(!buckets.has(name))buckets.set(name,{items:new Map(),async addAll(assets){calls.assets=[...assets];for(const path of assets)this.items.set(path,new Response(`cached:${path}`));},async match(req,opts){let k=key(req);if(opts?.ignoreSearch)k=k.split("?")[0];return this.items.get(k)||this.items.get(k.replace("https://garden.test/",""));},async put(req,response){this.items.set(key(req),response);}});return buckets.get(name);}
+  const caches={async open(name){return bucket(name);},async keys(){return[...buckets.keys()];},async delete(name){calls.deleted.push(name);return buckets.delete(name);}};
+  const fetch=async(req)=>{calls.network.push(key(req));if(calls.offline)throw new Error("offline");return new Response(`network:${key(req)}`);};
+  const self={location:{origin:"https://garden.test"},clients:{claim:async()=>{calls.claim++;}},skipWaiting:async()=>{calls.skip++;},addEventListener:(name,fn)=>{handlers[name]=fn;}};
+  runInNewContext(source,{self,caches,fetch,URL,Response,Promise});
+  return{handlers,buckets,bucket,calls,async lifecycle(name){const waits=[];handlers[name]({waitUntil:(promise)=>waits.push(promise)});await Promise.all(waits);},async request(url,{method="GET",mode="cors"}={}){let response=null;const waits=[];handlers.fetch({request:{url,method,mode},respondWith:(promise)=>{response=promise;},waitUntil:(promise)=>waits.push(promise)});const result=response?await response:null;await Promise.all(waits);return result;}};
+}
+test("v22 install precaches local Notes/editor assets and activates immediately",async()=>{const w=worker();await w.lifecycle("install");assert.ok(w.buckets.has("plg-v22"));for(const asset of["js/notes/ui.js","js/sync/notes-sync.js","js/vendor/quill.js","js/vendor/purify.es.mjs","css/notes.css"])assert.ok(w.calls.assets.includes(asset));assert.equal(w.calls.skip,1);assert.ok(w.calls.assets.every((asset)=>!asset.startsWith("https:")));});
+test("update removes plg-v21 but preserves owner SDK cache and unrelated apps",async()=>{const w=worker();w.bucket("plg-v21");w.bucket("plg-v22");w.bucket("plg-owner-sdk-v1");w.bucket("unrelated-app-cache");await w.lifecycle("activate");assert.deepEqual(w.calls.deleted,["plg-v21"]);assert.ok(w.buckets.has("plg-owner-sdk-v1"));assert.ok(w.buckets.has("unrelated-app-cache"));assert.equal(w.calls.claim,1);});
+test("same-origin assets are cache-first and revalidated in background",async()=>{const w=worker();w.bucket("plg-v22").items.set("js/notes/ui.js",new Response("old cached UI"));const response=await w.request("https://garden.test/js/notes/ui.js");assert.equal(await response.text(),"old cached UI");assert.deepEqual(w.calls.network,["https://garden.test/js/notes/ui.js"]);});
+test("owner-requested public SDK script is cached on demand, not prefetched",async()=>{const w=worker();const url="https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";await w.request(url);w.calls.offline=true;const cached=await w.request(url);assert.equal(await cached.text(),`network:${url}`);assert.equal(w.calls.network.length,1);});
+test("Auth, Firestore, other origins and non-GET requests are never intercepted/cached",async()=>{const w=worker();for(const url of["https://firestore.googleapis.com/v1/private","https://identitytoolkit.googleapis.com/v1/token","https://securetoken.googleapis.com/v1/token","https://example.com/script.js"]){assert.equal(await w.request(url),null);}assert.equal(await w.request("https://garden.test/index.html",{method:"POST"}),null);assert.equal(w.calls.network.length,0);assert.equal(w.buckets.size,0);});
+test("offline navigation falls back to cached index without touching user storage",async()=>{const w=worker();await w.lifecycle("install");w.calls.offline=true;const response=await w.request("https://garden.test/unknown",{mode:"navigate"});assert.equal(await response.text(),"cached:index.html");assert.doesNotMatch(source,/localStorage\.clear|indexedDB\.deleteDatabase/);});

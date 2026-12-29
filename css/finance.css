@@ -642,3 +642,10 @@ body.fn-noscroll {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ফোনে নিচের navbar-এর ওপরে টোস্ট দেখাবে */
+@media (max-width: 639px) {
+  .fn-toast {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "testedAt": "2026-12-29T16:56:15.176Z",
+  "sourceCommit": "0ba358ae7c21bbbc39f863cbf5ee8ed1525d8b64",
+  "node": "v22.23.4",
+  "versions": {
+    "@playwright/test": "1.66.1",
+    "jsdom": "31.3.0",
+    "quill": "2.0.3",
+    "dompurify": "3.5.2",
+    "firebase": "12.13.0",
+    "@firebase/rules-unit-testing": "5.0.0",
+    "next": "16.4.6"
+  },
+  "originalSuites": {
+    "check": "passed (52 JavaScript files)",
+    "smoke": "passed",
+    "reports": "passed",
+    "syncGuard": "passed",
+    "roundtrip": "passed"
+  },
+  "modernSuites": [
+    {
+      "name": "notes-storage-backup-sanitizer + regression + service-worker",
+      "tests": 58,
+      "passed": 58,
+      "failed": 0
+    },
+    {
+      "name": "firestore-rules-emulator",
+      "tests": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "name": "chromium-ui-offline",
+      "tests": 30,
+      "passed": 30,
+      "failed": 0
+    },
+    {
+      "name": "browser-sdk-owner-sync-emulator",
+      "tests": 5,
+      "passed": 5,
+      "failed": 0
+    }
+  ],
+  "totalModernTests": 114,
+  "nextTypegen": "passed",
+  "typescript": "passed (no diagnostics)",
+  "nextProductionBuild": "passed",
+  "productionRulesPublished": false,
+  "realPhoneTested": false,
+  "productionOwnerGoogleLoginTested": false,
+  "productionPreviewStart": "passed via platform build_and_start",
+  "healthcheck": "passed",
+  "healthcheckRecordedAt": "2026-12-29T16:58:47.921Z"
+}

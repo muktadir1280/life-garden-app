@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function existingAccess() {
+      return request.auth != null
+        && request.auth.token.email == 'muktadirrahmansabil@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function notesOwner(uid) {
+      return existingAccess()
+        && request.auth.uid == '2objjlAT4WXdSSaZubwAm2EtuMi2'
+        && uid == '2objjlAT4WXdSSaZubwAm2EtuMi2';
+    }
+    function validNote(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['schemaVersion','id','title','content','categoryId','color','pinned','favorite','archived','createdAt','updatedAt','deletedAt','rev','deviceId','conflictOf','conflictAt'])
+        && d.keys().hasAll(['schemaVersion','id','title','content','categoryId','color','pinned','favorite','archived','createdAt','updatedAt','deletedAt','rev','deviceId','conflictOf','conflictAt'])
+        && d.schemaVersion == 1 && d.id == id && id.matches("^[a-zA-Z0-9_-]{1,120}$")
+        && d.title is string && d.title.size() <= 200
+        && d.content is string && d.content.size() <= 200000
+        && d.categoryId is string && d.categoryId.matches("^[a-zA-Z0-9_-]{1,120}$")
+        && d.color in ['default','sage','sand','rose','lavender','sky']
+        && d.pinned is bool && d.favorite is bool && d.archived is bool
+        && d.createdAt is int && d.createdAt >= 0 && d.createdAt <= 8640000000000000
+        && d.updatedAt is int && d.updatedAt >= 0 && d.updatedAt <= 8640000000000000
+        && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt >= 0 && d.deletedAt <= 8640000000000000))
+        && d.rev is string && d.rev.matches("^[a-zA-Z0-9_-]{1,120}$")
+        && d.deviceId is string && d.deviceId.size() > 0 && d.deviceId.size() <= 120
+        && (d.conflictOf == null || (d.conflictOf is string && d.conflictOf.matches("^[a-zA-Z0-9_-]{1,120}$")))
+        && (d.conflictAt == null || (d.conflictAt is int && d.conflictAt >= 0 && d.conflictAt <= 8640000000000000));
+    }
+    function validCategory(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['schemaVersion','id','name','updatedAt','deletedAt','rev','deviceId'])
+        && d.keys().hasAll(['schemaVersion','id','name','updatedAt','deletedAt','rev','deviceId'])
+        && d.schemaVersion == 1 && d.id == id && id.matches("^[a-zA-Z0-9_-]{1,120}$")
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.updatedAt is int && d.updatedAt >= 0 && d.updatedAt <= 8640000000000000
+        && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt >= 0 && d.deletedAt <= 8640000000000000))
+        && d.rev is string && d.rev.matches("^[a-zA-Z0-9_-]{1,120}$")
+        && d.deviceId is string && d.deviceId.size() > 0 && d.deviceId.size() <= 120;
+    }
+    match /users/{uid} {
+      // Preserve the existing permission on the user document itself.
+      allow read, write: if existingAccess();
+      // IMPORTANT: excludes Notes at the FIRST collection segment. A broad
+      // recursive allow would OR with, and bypass, the owner-only rules below.
+      match /{collectionId}/{documentId}/{rest=**} {
+        allow read, write: if collectionId != 'notes'
+          && collectionId != 'notesMeta' && existingAccess();
+      }
+      match /notes/{noteId} {
+        allow read: if notesOwner(uid);
+        allow create: if notesOwner(uid) && validNote(noteId);
+        allow update: if notesOwner(uid) && validNote(noteId)
+          && (resource.data.deletedAt == null || request.resource.data.deletedAt != null);
+        // Keep permanent tombstones. Hard delete/TTL is intentionally disabled.
+        allow delete: if false;
+      }
+      match /notesMeta/{categoryId} {
+        allow read: if notesOwner(uid);
+        allow create: if notesOwner(uid) && validCategory(categoryId);
+        allow update: if notesOwner(uid) && validCategory(categoryId)
+          && (resource.data.deletedAt == null || request.resource.data.deletedAt != null);
+        allow delete: if false;
+      }
+    }
+  }
+}

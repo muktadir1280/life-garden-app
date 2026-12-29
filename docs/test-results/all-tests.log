@@ -1,0 +1,973 @@
+
+=== npm test ===
+
+
+> personal-life-garden@1.0.0 test
+> npm run check && npm run smoke && npm run reports && npm run sync-guard && npm run roundtrip
+
+
+> personal-life-garden@1.0.0 check
+> node test/check.mjs
+
+SYNTAX OK — 52 ফাইল
+
+> personal-life-garden@1.0.0 smoke
+> node test/smoke.mjs
+
+---- ফলাফল ----
+প্রথম ২০ ফ্রেম    : 845.5 ms  (ক্যাশ তৈরির সময়)
+স্থিতিশীল ১০ ফ্রেম: 482.3 ms, drawImage 2253, নতুন গ্র্যাডিয়েন্ট 3, fillText 0
+গড় ফ্রেম সময়    : 48.23 ms
+ফ্রেম সংখ্যা     : 10
+নতুন গ্র্যাডিয়েন্ট কোথায় (স্থিতিশীল ১০ ফ্রেমে):
+     18  file:///app/life-garden/js/app.js:4244:28
+     16  file:///app/life-garden/js/app.js:4292:28
+     15  file:///app/life-garden/js/app.js:4330:28
+      8  file:///app/life-garden/js/app.js:3425:24
+      3  Garden.drawDucks 
+      2  thatchHut 
+      1  tinHouse 
+      1  file:///app/life-garden/js/app.js:2580:24
+পাথ অপারেশন (স্থিতিশীল ১০ ফ্রেমে, মোট = ১০ ফ্রেম):
+    7800  stroke 4933 at Garden.drawWeed
+    3120  fill 4937 at Garden.drawWeed
+    2268  stroke 4449
+    2268  fill 4463
+    2268  stroke 4470
+    2100  fill 4756 at Garden.drawPatch
+    1950  fill 4094 at Garden.drawCows
+    1890  fill 4090 at Garden.drawHens
+    1830  stroke 4846 at Garden.drawFlower
+    1830  fill 4863 at Garden.drawFlower
+    1470  stroke 4094 at Garden.drawCows
+    1140  fill 4082 at Garden.drawDucks
+প্রাণীর ড্রয়িং মডিউল: সরাসরি কল সফল ✅ (কোনো `this` ত্রুটি নেই)
+নদীর অ্যানিমেশন:
+  ✓ লাফ ছাড়া ৩০ ফ্রেমে মাছ/ডলফিন আঁকা হয়নি (0/0) — পানির নিচের চলাচল অদৃশ্য
+  ✓ টাইমার শেষে বিদ্যমান update() থেকেই লাফ স্বয়ংক্রিয়ভাবে শুরু হয়
+  ✓ লাফের পর পরের বিরতি ৯–২৫ সেকেন্ড (11.4)
+  ✓ ৮টি মাছের লাফ (৪ ডানে + ৪ বামে): নাক গতির দিকে, পিঠ ওপরে, কোণ ধারাবাহিক, শীর্ষ=H, রিং আছে, নদীর ভেতরে
+  ✓ লাফের সময় মাছ আঁকা হয়েছে (172 ফ্রেম)
+  ✓ মাছের লাফের জায়গা পাওয়া গেছে (8/৮)
+  ✓ লাফ শেষে অবস্থা পরিষ্কার (কিছু আটকে নেই)
+  ✓ ৪টি ডলফিনের লাফ (২ ডানে + ২ বামে): মাছের চেয়ে বড়, আগের ডলফিনের চেয়ে ছোট, নৌকা/হাঁসের ওপর নামে না
+  ✓ লাফের সময় ডলফিন আঁকা হয়েছে (102 ফ্রেম)
+  ✓ ডলফিনের স্প্ল্যাশ মাছের চেয়ে বড় (ফোঁটা 11 > 6, রিং 36 > 16)
+  ✓ ডলফিনের লাফ শেষে অবস্থা পরিষ্কার
+  ✓ ডলফিনের পরের বিরতি ৭৫–১৬৫ সেকেন্ড (87) — মাছের চেয়ে বহুগুণ বিরল
+  ✓ জলজ ব্লক খুঁজে পাওয়া গেছে
+  ✓ জলজ ব্লকে নতুন টাইমার/rAF/ইভেন্ট/DOM নেই
+  ✓ পানির নিচের মাছ আঁকার লুপ বাদ — সাঁতার অদৃশ্য
+  ✓ বিরতি AQUA_TIMING-এ: মাছ ৯–২৫ সে., ডলফিন ৭৫–১৬৫ সে.
+  ✓ resize-এ চলমান লাফ বাতিল (নদীর বাইরে যাওয়ার সুযোগ নেই)
+  ✓ বিদ্যমান রিপল-সিস্টেম পুনর্ব্যবহৃত (ঐচ্ছিক আকার, পুরনো রিপল অপরিবর্তিত)
+
+SMOKE OK
+
+> personal-life-garden@1.0.0 reports
+> node test/reports.mjs
+
+extras.js লিংক + চালানো সফল ✅
+
+> personal-life-garden@1.0.0 sync-guard
+> node test/sync-guard.mjs
+
+১) সাধারণ ভিজিটর (কোনো owner-hint নেই)
+  ✓ isOwnerDevice() === false
+  ✓ কনফিগ সম্পূর্ণ (আসল মান, placeholder নয়)
+  ✓ canSync() === false → সিঙ্ক বন্ধ
+  ✓ loadFirebaseSdk() sync-denied ত্রুটি দিলো (sync-denied)
+  ✓ Firebase SDK একবারও আমদানি হয়নি (sdkLoadCount ০ থাকল)
+  ✓ sdkLoadCount() === 0 — কোনো নেটওয়ার্ক কল নেই
+১-ক) নতুন ডিভাইস / লোকাল টেস্ট (hint নেই, কিন্তু সাইন-ইন করা যায়)
+  ✓ canSignIn() === true — নতুন ডিভাইসে লগইন করা যায় (ডিফল্ট পথেও নয়)
+  ✓ তবু canSync() === false — অটো-সিঙ্ক বন্ধই থাকবে
+  ✓ ডিফল্ট পথ এখনও বাধা দেয় (ভিজিটর অটো-সিঙ্ক নিষিদ্ধ)
+  ✓ তবু SDK একবারও আমদানি হয়নি
+২) ওনার ডিভাইস (owner-hint আছে)
+  ✓ isOwnerDevice() === true
+  ✓ canSync() === true → ওনারের সিঙ্ক চালু হতে পারে
+  ✓ তবুও আমদানি হয়নি (শুধু canSync() পরীক্ষা, আসল লোড কল করা হয়নি)
+৩) কনফিগ-ভাঙা হলে সিঙ্ক বন্ধ
+  ✓ placeholder কী থাকলে isSyncConfigured() === false
+  ✓ তখন canSync() === false
+  ✓ আসল কী ফিরিয়ে এলে আবার true
+৪) সোর্স-স্তরের গার্ড (গার্ড ভুলে গেলে ধরতে)
+  ✓ owner.js বুট-গার্ড canSync() ব্যবহার করে
+  ✓ finance-sync.js বুট-গার্ড canSync() ব্যবহার করে
+  ✓ কোনো ফাইলে সরাসরি SDK ইমপোর্ট নেই
+  ✓ ডিফল্ট (অটো-সিঙ্ক) পথে canSync() গার্ড বাধ্যতামূলক
+  ✓ owner.js openPanel() থেকে init(true) ডাকে (নতুন ডিভাইসে সাইন-ইন)
+  ✓ owner.js init() interactive প্যারামিটার নেয়
+  ✓ loadFirebaseSdk() ইন্টার‌্যাক্টিভ পথ আলাদা করে
+  ✓ ইন্টার‌্যাক্টিভ পথে requireSignIn() আছে
+  ✓ ইন্টার‌্যাক্টিভ পথে canSignIn() চেক হয় (owner-hint নয় — ডেডলক নেই)
+  ✓ লোড ব্যর্থ হলে openPanel-এ ready রিসেট হয় (রিট্রাই সম্ভব)
+  ✓ firebase-config.js-তে কোনো টপ-লেভেল নেটওয়ার্ক কল নেই
+
+SYNC-GUARD OK
+
+> personal-life-garden@1.0.0 roundtrip
+> node test/roundtrip.mjs
+
+  ✓ বীজ ডেটা লোড হয়েছে (৭ দিন)
+১) Export
+  ✓ Export একটি Blob তৈরি করেছে
+  ✓ Export payload-এ app: life-garden আছে
+  ✓ Export-এ ৭ দিন আছে
+  ✓ Export-এ প্রোফাইল আছে
+২) রিসেট (ডিফল্ট: থিম ও ডিভাইস-আইডি রাখা)
+  ✓ plg-data-v1 মুছে গেছে
+  ✓ plg-profile-v1 মুছে গেছে
+  ✓ plg-finance-v1 মুছে গেছে
+  ✓ পিন-লকও মুছে গেছে
+  ✓ plg-range মুছে গেছে
+  ✓ ব্যাকআপ-স্ট্যাম্পও মুছে গেছে
+  ✓ থিম রয়ে গেছে (ডিফল্ট)
+  ✓ ডিভাইস-আইডি রয়ে গেছে (ডিফল্ট)
+  ✓ owner-hint কখনোই মুছেনি
+  ✓ local-ts অক্ষত
+  ✓ cloud-linked অক্ষত
+  ✓ finance-linked অক্ষত
+  ✓ finance-ts অক্ষত
+  ✓ ১১টি ডেটা-কী মুছেছে (11)
+  ✓ মেমরি-স্টেটও এখনই খালি (load() চলেছে)
+  ✓ reload:false হলে পেজ রিলোড হয়নি
+৩) ভাঙা/অসম্পূর্ণ JSON — ক্র্যাশ হওয়া উচিত নয়
+  ✓ ভাঙা JSON → পরিষ্কার বার্তা, ক্র্যাশ নেই
+  ✓ ভুল অ্যাপ → পরিষ্কার বার্তা
+  ✓ কোনো বৈধ দিন নেই → পরিষ্কার বার্তা
+  ✓ খুব বড় ফাইল → পরিষ্কার বার্তা
+  ✓ ব্যর্থ ইমপোর্টে ডেটা আসেনি
+৪) ইমপোর্ট (আগের ব্যাকআপ ফিরিয়ে আনা)
+  ✓ ৭ দিন ফিরে এসেছে (7)
+  ✓ ফেরত আসা ডেটা হুবহু Export-এর মতো
+  ✓ প্রোফাইল ফিরে এসেছে
+  ✓ মেমরি-স্টেটও আবার ভরা (রিলোড ছাড়াই)
+  ✓ ইমপোর্টের পরও owner-hint অক্ষত
+  ✓ টেস্টে রিলোড হয়নি (reload:false)
+৫) অপশনসহ রিসেট (থিম ও ডিভাইস-আইডি মুছে দিলে)
+  ✓ keepTheme:false → থিম মুছে গেছে
+  ✓ keepDevice:false → ডিভাইস-আইডি মুছে গেছে
+  ✓ তবুও owner-hint অক্ষত (কখনোই মুছবে না)
+৬) সুমারি
+  ✓ রিসেটের পর resetSummary() শূন্য দেখায়
+
+ROUNDTRIP OK
+
+=== /usr/local/bin/node --test test/notes.mjs test/service-worker.mjs test/regression.mjs ===
+
+TAP version 13
+# (node:15033) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///app/life-garden/js/notes/model.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /app/life-garden/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: namespace: guest, actual owner, and another authenticated user are isolated
+ok 1 - namespace: guest, actual owner, and another authenticated user are isolated
+  ---
+  duration_ms: 1.268754
+  type: 'test'
+  ...
+# Subtest: owner sync gate requires exact UID, exact email, and verified email
+ok 2 - owner sync gate requires exact UID, exact email, and verified email
+  ---
+  duration_ms: 0.23234
+  type: 'test'
+  ...
+# Subtest: guest/other-user records are not visible in owner workspace or after sign-out
+ok 3 - guest/other-user records are not visible in owner workspace or after sign-out
+  ---
+  duration_ms: 22.923165
+  type: 'test'
+  ...
+# Subtest: CRUD, flags, colors, timestamps and reload persist correctly
+ok 4 - CRUD, flags, colors, timestamps and reload persist correctly
+  ---
+  duration_ms: 11.161238
+  type: 'test'
+  ...
+# Subtest: unchanged input does not generate revisions or unnecessary writes
+ok 5 - unchanged input does not generate revisions or unnecessary writes
+  ---
+  duration_ms: 2.740237
+  type: 'test'
+  ...
+# Subtest: duplicate makes an independent live note
+ok 6 - duplicate makes an independent live note
+  ---
+  duration_ms: 4.155843
+  type: 'test'
+  ...
+# Subtest: delete-all creates durable tombstones and never changes other storage keys
+ok 7 - delete-all creates durable tombstones and never changes other storage keys
+  ---
+  duration_ms: 2.094016
+  type: 'test'
+  ...
+# Subtest: Garden reset and backup registries explicitly exclude Notes
+ok 8 - Garden reset and backup registries explicitly exclude Notes
+  ---
+  duration_ms: 0.254637
+  type: 'test'
+  ...
+# Subtest: default categories plus Uncategorized exist
+ok 9 - default categories plus Uncategorized exist
+  ---
+  duration_ms: 0.399109
+  type: 'test'
+  ...
+# Subtest: category create, rename and delete retain notes and reassign to Uncategorized
+ok 10 - category create, rename and delete retain notes and reassign to Uncategorized
+  ---
+  duration_ms: 1.770842
+  type: 'test'
+  ...
+# Subtest: category validation prevents duplicates and protects Uncategorized
+ok 11 - category validation prevents duplicates and protects Uncategorized
+  ---
+  duration_ms: 0.384466
+  type: 'test'
+  ...
+# Subtest: HTML sanitization removes script, SVG, MathML, events, links, forms and styles
+ok 12 - HTML sanitization removes script, SVG, MathML, events, links, forms and styles
+  ---
+  duration_ms: 9.80803
+  type: 'test'
+  ...
+# Subtest: checklist HTML survives sanitization and invalid data attributes do not
+ok 13 - checklist HTML survives sanitization and invalid data attributes do not
+  ---
+  duration_ms: 8.386619
+  type: 'test'
+  ...
+# Subtest: sanitizer is idempotent, keeps only editor indent classes and supported formats
+ok 14 - sanitizer is idempotent, keeps only editor indent classes and supported formats
+  ---
+  duration_ms: 5.116369
+  type: 'test'
+  ...
+# Subtest: backup export/import round trip preserves notes and categories without changing Garden
+ok 15 - backup export/import round trip preserves notes and categories without changing Garden
+  ---
+  duration_ms: 4.04809
+  type: 'test'
+  ...
+# Subtest: ID duplicates can be skipped or imported as independent copies, never overwritten
+ok 16 - ID duplicates can be skipped or imported as independent copies, never overwritten
+  ---
+  duration_ms: 4.409204
+  type: 'test'
+  ...
+# Subtest: content fingerprint detects duplicates with different IDs
+ok 17 - content fingerprint detects duplicates with different IDs
+  ---
+  duration_ms: 3.467146
+  type: 'test'
+  ...
+# Subtest: backup validation is atomic for invalid JSON, shapes, IDs, fields and fingerprints
+ok 18 - backup validation is atomic for invalid JSON, shapes, IDs, fields and fingerprints
+  ---
+  duration_ms: 2.564096
+  type: 'test'
+  ...
+# Subtest: unsafe imported HTML is sanitized before entering the store
+ok 19 - unsafe imported HTML is sanitized before entering the store
+  ---
+  duration_ms: 2.238924
+  type: 'test'
+  ...
+# Subtest: storage quota failure retains current writing, warnings, export, and unrelated data
+ok 20 - storage quota failure retains current writing, warnings, export, and unrelated data
+  ---
+  duration_ms: 2.797706
+  type: 'test'
+  ...
+# Subtest: damaged storage is not silently replaced
+ok 21 - damaged storage is not silently replaced
+  ---
+  duration_ms: 1.00605
+  type: 'test'
+  ...
+# Subtest: causal edit uploads only when cloud revision is the acknowledged base
+ok 22 - causal edit uploads only when cloud revision is the acknowledged base
+  ---
+  duration_ms: 0.326313
+  type: 'test'
+  ...
+# Subtest: concurrent note edits preserve remote original and local conflict copy
+ok 23 - concurrent note edits preserve remote original and local conflict copy
+  ---
+  duration_ms: 0.390078
+  type: 'test'
+  ...
+# Subtest: remote tombstone never resurrects, offline edit becomes a conflict copy
+ok 24 - remote tombstone never resurrects, offline edit becomes a conflict copy
+  ---
+  duration_ms: 0.155109
+  type: 'test'
+  ...
+# Subtest: delete versus concurrent remote edit leaves tombstone and preserves edited version
+ok 25 - delete versus concurrent remote edit leaves tombstone and preserves edited version
+  ---
+  duration_ms: 0.171245
+  type: 'test'
+  ...
+# Subtest: new typing while upload is in flight stays dirty and rebases only onto its own accepted revision
+ok 26 - new typing while upload is in flight stays dirty and rebases only onto its own accepted revision
+  ---
+  duration_ms: 1.063415
+  type: 'test'
+  ...
+# Subtest: new typing while conflicting upload completes is preserved as another pending copy
+ok 27 - new typing while conflicting upload completes is preserved as another pending copy
+  ---
+  duration_ms: 1.088679
+  type: 'test'
+  ...
+# Subtest: guest and non-owner never call Firebase Notes transport
+ok 28 - guest and non-owner never call Firebase Notes transport
+  ---
+  duration_ms: 3.267538
+  type: 'test'
+  ...
+# Subtest: Firestore adapter rejects spoofed client UID before making any SDK call
+ok 29 - Firestore adapter rejects spoofed client UID before making any SDK call
+  ---
+  duration_ms: 0.27544
+  type: 'test'
+  ...
+# Subtest: offline changes stay local and sync automatically through queue on reconnect
+ok 30 - offline changes stay local and sync automatically through queue on reconnect
+  ---
+  duration_ms: 1.848007
+  type: 'test'
+  ...
+# Subtest: sync updates only the edited note and does not rewrite identical documents
+ok 31 - sync updates only the edited note and does not rewrite identical documents
+  ---
+  duration_ms: 2.844347
+  type: 'test'
+  ...
+# Subtest: sync errors retain dirty queue and quota failure blocks cloud writes
+ok 32 - sync errors retain dirty queue and quota failure blocks cloud writes
+  ---
+  duration_ms: 1.7637
+  type: 'test'
+  ...
+# Subtest: date groups and date filters use local calendar days
+ok 33 - date groups and date filters use local calendar days
+  ---
+  duration_ms: 0.27192
+  type: 'test'
+  ...
+# Subtest: routing maps Notes, Reports, Check-in and Garden without new Reports page
+ok 34 - routing maps Notes, Reports, Check-in and Garden without new Reports page
+  ---
+  duration_ms: 1.750524
+  type: 'test'
+  ...
+# Subtest: service worker v21 includes every new module and each cached local asset exists
+ok 35 - service worker v21 includes every new module and each cached local asset exists
+  ---
+  duration_ms: 0.869637
+  type: 'test'
+  ...
+# Subtest: same-browser causal edits merge without creating false conflict copies
+ok 36 - same-browser causal edits merge without creating false conflict copies
+  ---
+  duration_ms: 3.845385
+  type: 'test'
+  ...
+# Subtest: cross-tab divergent branches converge deterministically and preserve both versions
+ok 37 - cross-tab divergent branches converge deterministically and preserve both versions
+  ---
+  duration_ms: 1.945543
+  type: 'test'
+  ...
+# Subtest: storage notification with identical semantic state performs no echo write
+ok 38 - storage notification with identical semantic state performs no echo write
+  ---
+  duration_ms: 9.608183
+  type: 'test'
+  ...
+# Subtest: backup rejects unknown per-record schema and invalid calendar timestamps
+ok 39 - backup rejects unknown per-record schema and invalid calendar timestamps
+  ---
+  duration_ms: 1.321353
+  type: 'test'
+  ...
+# Subtest: duplicate detection does not erase meaningful spaces between inline elements
+ok 40 - duplicate detection does not erase meaningful spaces between inline elements
+  ---
+  duration_ms: 0.146627
+  type: 'test'
+  ...
+# Subtest: new note after default category deletion uses Uncategorized; ID collision is rejected
+ok 41 - new note after default category deletion uses Uncategorized; ID collision is rejected
+  ---
+  duration_ms: 1.756097
+  type: 'test'
+  ...
+# Subtest: causal same-browser deletion creates no spurious live conflict copy
+ok 42 - causal same-browser deletion creates no spurious live conflict copy
+  ---
+  duration_ms: 2.937615
+  type: 'test'
+  ...
+# Subtest: Synced is not reported before both authoritative cloud snapshots arrive
+ok 43 - Synced is not reported before both authoritative cloud snapshots arrive
+  ---
+  duration_ms: 0.887586
+  type: 'test'
+  ...
+# Subtest: Firestore listener uses only changed documents after first server snapshot
+ok 44 - Firestore listener uses only changed documents after first server snapshot
+  ---
+  duration_ms: 0.425816
+  type: 'test'
+  ...
+# Subtest: backup restores conflict timestamps/device metadata but creates fresh sync revision
+ok 45 - backup restores conflict timestamps/device metadata but creates fresh sync revision
+  ---
+  duration_ms: 2.047298
+  type: 'test'
+  ...
+# Subtest: all 64 protected original files are byte-for-byte unchanged
+ok 46 - all 64 protected original files are byte-for-byte unchanged
+  ---
+  duration_ms: 4.756793
+  type: 'test'
+  ...
+# Subtest: Garden render/animation/performance/fullscreen/time/check-in/health code outside bounded routing changes is identical
+ok 47 - Garden render/animation/performance/fullscreen/time/check-in/health code outside bounded routing changes is identical
+  ---
+  duration_ms: 3.812113
+  type: 'test'
+  ...
+# Subtest: existing Garden authentication/sync logic differs only by read-only Notes bridge and mobile status class
+ok 48 - existing Garden authentication/sync logic differs only by read-only Notes bridge and mobile status class
+  ---
+  duration_ms: 0.405146
+  type: 'test'
+  ...
+# Subtest: desktop header HTML is byte-for-byte unchanged
+ok 49 - desktop header HTML is byte-for-byte unchanged
+  ---
+  duration_ms: 0.242979
+  type: 'test'
+  ...
+# Subtest: Finance page, header, logic and sync are all unchanged
+ok 50 - Finance page, header, logic and sync are all unchanged
+  ---
+  duration_ms: 0.422967
+  type: 'test'
+  ...
+# Subtest: existing reset, Garden backups, reports, storage keys and Firebase config are unchanged
+ok 51 - existing reset, Garden backups, reports, storage keys and Firebase config are unchanged
+  ---
+  duration_ms: 0.381385
+  type: 'test'
+  ...
+# Subtest: mobile CSS uses existing max-width 639px boundary and does not load on Finance
+ok 52 - mobile CSS uses existing max-width 639px boundary and does not load on Finance
+  ---
+  duration_ms: 0.523608
+  type: 'test'
+  ...
+# Subtest: v21 install precaches local Notes/editor assets and activates immediately
+ok 53 - v21 install precaches local Notes/editor assets and activates immediately
+  ---
+  duration_ms: 33.777968
+  type: 'test'
+  ...
+# Subtest: update removes plg-v20 but preserves owner SDK cache and unrelated apps
+ok 54 - update removes plg-v20 but preserves owner SDK cache and unrelated apps
+  ---
+  duration_ms: 1.522078
+  type: 'test'
+  ...
+# Subtest: same-origin assets are cache-first and revalidated in background
+ok 55 - same-origin assets are cache-first and revalidated in background
+  ---
+  duration_ms: 2.644881
+  type: 'test'
+  ...
+# Subtest: owner-requested public SDK script is cached on demand, not prefetched
+ok 56 - owner-requested public SDK script is cached on demand, not prefetched
+  ---
+  duration_ms: 1.606817
+  type: 'test'
+  ...
+# Subtest: Auth, Firestore, other origins and non-GET requests are never intercepted/cached
+ok 57 - Auth, Firestore, other origins and non-GET requests are never intercepted/cached
+  ---
+  duration_ms: 0.843122
+  type: 'test'
+  ...
+# Subtest: offline navigation falls back to cached index without touching user storage
+ok 58 - offline navigation falls back to cached index without touching user storage
+  ---
+  duration_ms: 2.261633
+  type: 'test'
+  ...
+1..58
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 738.06004
+
+=== /usr/local/bin/node --test test/rules.mjs ===
+
+TAP version 13
+# (node:15060) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///app/life-garden/js/notes/model.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /app/life-garden/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: actual verified owner can create/read/update/list Notes
+ok 1 - actual verified owner can create/read/update/list Notes
+  ---
+  duration_ms: 549.10337
+  type: 'test'
+  ...
+# Subtest: actual owner can create/read/update/list category metadata
+ok 2 - actual owner can create/read/update/list category metadata
+  ---
+  duration_ms: 65.626949
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.056Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf8c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.093Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf8d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: unauthenticated read/write/list denied for Notes and metadata
+ok 3 - unauthenticated read/write/list denied for Notes and metadata
+  ---
+  duration_ms: 135.622143
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.163Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf8f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.185Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf90 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: another authenticated user cannot access owner Notes or metadata
+ok 4 - another authenticated user cannot access owner Notes or metadata
+  ---
+  duration_ms: 92.124233
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.249Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf92 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.281Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf93 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: matching verified email with wrong UID cannot bypass strict rules through legacy wildcard
+ok 5 - matching verified email with wrong UID cannot bypass strict rules through legacy wildcard
+  ---
+  duration_ms: 102.134576
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.310Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf94 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.326Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf95 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.340Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf96 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: non-owner cannot store Notes under their own UID either
+ok 6 - non-owner cannot store Notes under their own UID either
+  ---
+  duration_ms: 52.945181
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.368Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf89 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.400Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf97 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: actual owner cannot read/write Notes or metadata under a different UID
+ok 7 - actual owner cannot read/write Notes or metadata under a different UID
+  ---
+  duration_ms: 65.746271
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.466Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf99 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.486Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf9a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# [2026-12-29T16:54:19.536Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf9c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.555Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf9d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: unverified owner and wrong-email owner are denied
+ok 8 - unverified owner and wrong-email owner are denied
+  ---
+  duration_ms: 148.838376
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.576Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf9e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.599Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bf9f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.613Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:19.630Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# Subtest: Notes schema rejects arbitrary extra fields, invalid types and oversized title
+ok 9 - Notes schema rejects arbitrary extra fields, invalid types and oversized title
+  ---
+  duration_ms: 74.637449
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.649Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# [2026-12-29T16:54:19.662Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L62, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: category metadata schema rejects invalid shape
+ok 10 - category metadata schema rejects invalid shape
+  ---
+  duration_ms: 31.181035
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.703Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'delete' @ L49, false for 'delete' @ L58
+# [2026-12-29T16:54:19.730Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'update' @ L49, evaluation error at L55:26 for 'update' @ L55, false for 'update' @ L49, false for 'update' @ L55
+# Subtest: owner hard-delete is denied; tombstones are writable but never resurrectable
+ok 11 - owner hard-delete is denied; tombstones are writable but never resurrectable
+  ---
+  duration_ms: 79.56232
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.772Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'delete' @ L49, false for 'delete' @ L65
+# [2026-12-29T16:54:19.793Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'update' @ L49, evaluation error at L63:26 for 'update' @ L63, false for 'update' @ L49, false for 'update' @ L63
+# Subtest: category tombstones cannot be hard-deleted or resurrected
+ok 12 - category tombstones cannot be hard-deleted or resurrected
+  ---
+  duration_ms: 51.807049
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.808Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'update' @ L49
+# [2026-12-29T16:54:19.820Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfa9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'update' @ L49
+# [2026-12-29T16:54:19.835Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfaa error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'update' @ L49
+# [2026-12-29T16:54:19.848Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfab error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'update' @ L49
+# Subtest: nested Notes paths cannot inherit the broad legacy allow
+ok 13 - nested Notes paths cannot inherit the broad legacy allow
+  ---
+  duration_ms: 59.510079
+  type: 'test'
+  ...
+# Subtest: existing Garden and Finance access stays equivalent, including its original cross-UID limitation
+ok 14 - existing Garden and Finance access stays equivalent, including its original cross-UID limitation
+  ---
+  duration_ms: 69.90346
+  type: 'test'
+  ...
+# [2026-12-29T16:54:19.945Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfad error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'update' @ L49, false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# Subtest: mixed authorized Garden write + forbidden Notes write fails atomically
+ok 15 - mixed authorized Garden write + forbidden Notes write fails atomically
+  ---
+  duration_ms: 32.543342
+  type: 'test'
+  ...
+# Subtest: real competing transactions preserve both device versions and leave unrelated Note unchanged
+ok 16 - real competing transactions preserve both device versions and leave unrelated Note unchanged
+  ---
+  duration_ms: 864.471842
+  type: 'test'
+  ...
+# Subtest: real delete-vs-edit transaction retains a tombstone and a conflict copy
+ok 17 - real delete-vs-edit transaction retains a tombstone and a conflict copy
+  ---
+  duration_ms: 66.327656
+  type: 'test'
+  ...
+# Subtest: stale offline update cannot resurrect cloud tombstone; retries do not multiply conflict copies
+ok 18 - stale offline update cannot resurrect cloud tombstone; retries do not multiply conflict copies
+  ---
+  duration_ms: 83.001574
+  type: 'test'
+  ...
+# Subtest: category transaction safely merges independent documents without replacing other categories
+ok 19 - category transaction safely merges independent documents without replacing other categories
+  ---
+  duration_ms: 42.82984
+  type: 'test'
+  ...
+# Subtest: collection-group queries cannot cross owner UID boundary
+ok 20 - collection-group queries cannot cross owner UID boundary
+  ---
+  duration_ms: 20.859524
+  type: 'test'
+  ...
+# [2026-12-29T16:54:21.051Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfac error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:21.062Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfc2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# [2026-12-29T16:54:21.074Z]  @firebase/firestore: Firestore (12.13.0): GrpcConnection RPC 'Write' stream 0x2573bfc3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L49, false for 'create' @ L54, false for 'update' @ L49, false for 'update' @ L55
+# Subtest: server schema rejects invalid calendar timestamps and unsafe category IDs
+ok 21 - server schema rejects invalid calendar timestamps and unsafe category IDs
+  ---
+  duration_ms: 40.321805
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5306.842474
+
+=== /usr/local/bin/node --test test/browser.mjs ===
+
+TAP version 13
+# Subtest: 639px/640px breakpoint: mobile bar only, desktop header unchanged
+ok 1 - 639px/640px breakpoint: mobile bar only, desktop header unchanged
+  ---
+  duration_ms: 508.401751
+  type: 'test'
+  ...
+# Subtest: 320px layout stays within viewport and every mobile item is usable
+ok 2 - 320px layout stays within viewport and every mobile item is usable
+  ---
+  duration_ms: 495.37382
+  type: 'test'
+  ...
+# Subtest: guest loads no external Firebase SDK or Firestore requests
+ok 3 - guest loads no external Firebase SDK or Firestore requests
+  ---
+  duration_ms: 418.233773
+  type: 'test'
+  ...
+# Subtest: new note, autosave and reload preserve title and content
+ok 4 - new note, autosave and reload preserve title and content
+  ---
+  duration_ms: 824.515965
+  type: 'test'
+  ...
+# Subtest: bold, italic, underline, strike and heading formatting save safely
+ok 5 - bold, italic, underline, strike and heading formatting save safely
+  ---
+  duration_ms: 857.13674
+  type: 'test'
+  ...
+# Subtest: interactive checklist toggles and its checked state survives reload
+ok 6 - interactive checklist toggles and its checked state survives reload
+  ---
+  duration_ms: 1125.91341
+  type: 'test'
+  ...
+# Subtest: bullet and numbered lists render and persist
+ok 7 - bullet and numbered lists render and persist
+  ---
+  duration_ms: 766.161595
+  type: 'test'
+  ...
+# Subtest: undo and redo update the local note
+ok 8 - undo and redo update the local note
+  ---
+  duration_ms: 1294.970707
+  type: 'test'
+  ...
+# Subtest: unsafe rich clipboard content cannot execute and is sanitized before save
+ok 9 - unsafe rich clipboard content cannot execute and is sanitized before save
+  ---
+  duration_ms: 552.601583
+  type: 'test'
+  ...
+# Subtest: pin/favorite/color/archive/unarchive and duplicate work independently
+ok 10 - pin/favorite/color/archive/unarchive and duplicate work independently
+  ---
+  duration_ms: 1129.189394
+  type: 'test'
+  ...
+# Subtest: delete confirmation cancels safely then creates a tombstone on confirmation
+ok 11 - delete confirmation cancels safely then creates a tombstone on confirmation
+  ---
+  duration_ms: 821.382498
+  type: 'test'
+  ...
+# Subtest: search, category filter, favorites and last-edited date filter work
+ok 12 - search, category filter, favorites and last-edited date filter work
+  ---
+  duration_ms: 1364.672162
+  type: 'test'
+  ...
+# Subtest: category create/rename/delete UI keeps notes under Uncategorized
+ok 13 - category create/rename/delete UI keeps notes under Uncategorized
+  ---
+  duration_ms: 962.457538
+  type: 'test'
+  ...
+# Subtest: JSON export and import duplicate Skip / Import as copy never overwrite
+ok 14 - JSON export and import duplicate Skip / Import as copy never overwrite
+  ---
+  duration_ms: 809.288555
+  type: 'test'
+  ...
+# Subtest: quota warning retains writing and exports its in-memory value
+ok 15 - quota warning retains writing and exports its in-memory value
+  ---
+  duration_ms: 623.219699
+  type: 'test'
+  ...
+# Subtest: auth namespace changes/sign-out close owner dialogs and hide owner Notes
+ok 16 - auth namespace changes/sign-out close owner dialogs and hide owner Notes
+  ---
+  duration_ms: 789.700003
+  type: 'test'
+  ...
+# Subtest: More reuses Guide, Profile, Theme and exact Finance link
+ok 17 - More reuses Guide, Profile, Theme and exact Finance link
+  ---
+  duration_ms: 739.182544
+  type: 'test'
+  ...
+# Subtest: Garden/Check-in/Reports routes work; bottom bar remains fixed on scroll
+ok 18 - Garden/Check-in/Reports routes work; bottom bar remains fixed on scroll
+  ---
+  duration_ms: 921.29881
+  type: 'test'
+  ...
+# Subtest: Notes editor temporarily hides bottom navigation and returns it on close
+ok 19 - Notes editor temporarily hides bottom navigation and returns it on close
+  ---
+  duration_ms: 605.981134
+  type: 'test'
+  ...
+# Subtest: dark theme applies to bottom navigation and editor without horizontal overflow
+ok 20 - dark theme applies to bottom navigation and editor without horizontal overflow
+  ---
+  duration_ms: 497.376353
+  type: 'test'
+  ...
+# Subtest: native fullscreen and CSS fallback preserve existing Garden controls
+ok 21 - native fullscreen and CSS fallback preserve existing Garden controls
+  ---
+  duration_ms: 1418.211998
+  type: 'test'
+  ...
+# Subtest: service worker v21 installs and Notes reloads/edits fully offline
+ok 22 - service worker v21 installs and Notes reloads/edits fully offline
+  ---
+  duration_ms: 1166.941682
+  type: 'test'
+  ...
+# Subtest: Finance header is intact and does not receive the mobile navigation CSS
+ok 23 - Finance header is intact and does not receive the mobile navigation CSS
+  ---
+  duration_ms: 474.285896
+  type: 'test'
+  ...
+# Subtest: copy note uses Clipboard API without deprecated commands
+ok 24 - copy note uses Clipboard API without deprecated commands
+  ---
+  duration_ms: 590.145957
+  type: 'test'
+  ...
+# Subtest: separate Delete all notes confirms and leaves Garden/Finance/categories untouched
+ok 25 - separate Delete all notes confirms and leaves Garden/Finance/categories untouched
+  ---
+  duration_ms: 928.335664
+  type: 'test'
+  ...
+# Subtest: simulated visual-viewport resize keeps toolbar in editor and navigation hidden
+ok 26 - simulated visual-viewport resize keeps toolbar in editor and navigation hidden
+  ---
+  duration_ms: 666.287036
+  type: 'test'
+  ...
+# Subtest: metadata changes keep undo history, and Escape refreshes note card
+ok 27 - metadata changes keep undo history, and Escape refreshes note card
+  ---
+  duration_ms: 1368.792504
+  type: 'test'
+  ...
+# Subtest: two tabs share causal edits without echo writes or false conflict copies
+ok 28 - two tabs share causal edits without echo writes or false conflict copies
+  ---
+  duration_ms: 1623.967192
+  type: 'test'
+  ...
+# Subtest: existing toast and sync badge sit above mobile navigation
+ok 29 - existing toast and sync badge sit above mobile navigation
+  ---
+  duration_ms: 415.153182
+  type: 'test'
+  ...
+# Subtest: hidden Notes defers card rendering and editor loading until reopened
+ok 30 - hidden Notes defers card rendering and editor loading until reopened
+  ---
+  duration_ms: 851.063156
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26103.729389
+
+=== /usr/local/bin/node --test test/browser-sync.mjs ===
+
+TAP version 13
+# (node:15674) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///app/life-garden/js/notes/model.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /app/life-garden/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: browser SDK 13.2.0 owner sync creates per-note docs and another device receives them
+ok 1 - browser SDK 13.2.0 owner sync creates per-note docs and another device receives them
+  ---
+  duration_ms: 7344.421002
+  type: 'test'
+  ...
+# Subtest: two offline browser devices keep both concurrent versions after reconnect
+ok 2 - two offline browser devices keep both concurrent versions after reconnect
+  ---
+  duration_ms: 3950.763916
+  type: 'test'
+  ...
+# Subtest: remote deletion stays tombstoned while a stale offline device keeps its draft as a copy
+ok 3 - remote deletion stays tombstoned while a stale offline device keeps its draft as a copy
+  ---
+  duration_ms: 2165.268965
+  type: 'test'
+  ...
+# Subtest: browser sign-out hides owner namespace and prevents further Notes uploads
+ok 4 - browser sign-out hides owner namespace and prevents further Notes uploads
+  ---
+  duration_ms: 1995.583813
+  type: 'test'
+  ...
+# Subtest: verified-owner public SDK cache remains available offline after first-install warming
+ok 5 - verified-owner public SDK cache remains available offline after first-install warming
+  ---
+  duration_ms: 1327.420184
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 17826.738621
+
+ALL ORIGINAL + NOTES + RULES + BROWSER + OFFLINE SUITES PASSED.
+

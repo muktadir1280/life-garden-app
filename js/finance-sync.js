@@ -218,6 +218,7 @@ function badge(t) {
   }
   if (!badgeEl) {
     badgeEl = document.createElement("div");
+    badgeEl.className = "plg-owner-sync-badge";
     badgeEl.style.cssText =
       "position:fixed;left:8px;bottom:8px;z-index:9998;font-size:13px;opacity:.7;pointer-events:none";
     document.body.appendChild(badgeEl);

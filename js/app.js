@@ -5904,19 +5904,33 @@ function renderGreeting() {
 /* ----- routing ----- */
 function route() {
   saveNow();
-  app.route = location.hash.startsWith("#/admin") ? "admin" : "public";
+  const isNotes = location.hash.startsWith("#/notes");
+  const isReports = location.hash.startsWith("#/reports");
+  app.route = isNotes
+    ? "notes"
+    : location.hash.startsWith("#/admin")
+      ? "admin"
+      : "public";
   show($("#view-public"), app.route === "public");
   show($("#view-admin"), app.route === "admin");
-  $("#slot-" + (app.route === "public" ? "public" : "admin")).appendChild(
+  show($("#view-notes"), isNotes);
+  $("#slot-" + (app.route === "admin" ? "admin" : "public")).appendChild(
     $("#gardenWrap"),
   );
   $$("[data-nav]").forEach((a) =>
     a.classList.toggle("active", a.dataset.nav === app.route),
   );
   if (app.route === "admin" && !app.draft) loadDraft(todayKey());
-  garden?.resize();
-  if (garden) refresh();
+  if (!isNotes) garden?.resize();
+  if (garden && !isNotes) refresh();
   scrollTo(0, 0);
+  if (isReports)
+    requestAnimationFrame(() =>
+      $("#slot-reading")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      }),
+    );
 }
 
 /* ==========================================================================
@@ -5944,7 +5958,7 @@ function route() {
     }
   }, 60000);
 
-  if (!getProfile()) openProfile(false); // প্রথমবার: নাম, জন্মতারিখ, লিঙ্গ
+  if (!getProfile() && app.route !== "notes") openProfile(false); // প্রথমবার: নাম, জন্মতারিখ, লিঙ্গ
   navigator.storage?.persist?.().catch(() => {}); // ফোনকে বলা: ডেটা যেন নিজে থেকে মুছে না ফেলে
   if ("serviceWorker" in navigator)
     // অফলাইনে চালানোর জন্য

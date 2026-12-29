@@ -1,6 +1,7 @@
 /* অফলাইন সাপোর্ট — একবার খুললেই সব ফাইল ফোনে জমা হয়ে যায়।
    নতুন ফাইল যোগ করলে বা বড় পরিবর্তন করলে নিচের সংস্করণ নম্বর বাড়িয়ে দিন (v1 → v2)। */
-const CACHE = "plg-v20";
+const CACHE = "plg-v22";
+const SDK_CACHE = "plg-owner-sdk-v1";
 const ASSETS = [
   "./",
   "index.html",
@@ -8,6 +9,23 @@ const ASSETS = [
   "css/tailwind.css",
   "css/fonts.css",
   "css/custom.css",
+  "css/notes.css",
+  "js/ui/icons.js",
+  "js/ui/bottom-nav.js",
+  "js/notes/model.js",
+  "js/notes/store.js",
+  "js/notes/sanitize.js",
+  "js/notes/backup.js",
+  "js/notes/editor.js",
+  "js/notes/offline.js",
+  "js/notes/ui.js",
+  "js/notes/index.js",
+  "js/sync/auth-bridge.js",
+  "js/sync/notes-sync.js",
+  "js/sync/firebase-config.js",
+  "js/vendor/quill.js",
+  "js/vendor/quill.core.css",
+  "js/vendor/purify.es.mjs",
   "js/app.js",
   "js/render-cache.js",
   "js/perf.js",
@@ -20,8 +38,8 @@ const ASSETS = [
   "js/core/stats.js",
   "js/core/storage.js",
   // ধাপ ৩: কী-রেজিস্ট্রি ও নিরাপদ রিসেট
-  // ইচ্ছাকৃতভাবে যোগ করা হয়নি: js/sync/firebase-config.js — সেটি same-origin
-  // হলেও সিঙ্ক-কনফিগ, তাই সাধারণ ভিজিটর কখনো ডাউনলোড করে না (নিচের কমেন্ট দেখুন)।
+  // Firebase configuration is public; cache it for verified-owner offline reload.
+  // SDK code is cached only on demand; no Auth/API/Firestore data is cached here.
   "js/core/keys.js",
   "js/reports/reset.js",
   "js/render/sky.js",
@@ -75,7 +93,7 @@ self.addEventListener("activate", (e) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
+          keys.filter((k) => k.startsWith("plg-") && k !== CACHE && k !== SDK_CACHE).map((k) => caches.delete(k)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -85,8 +103,22 @@ self.addEventListener("activate", (e) => {
 // আগে ক্যাশ থেকে দেখায় (দ্রুত + অফলাইনে চলে), পেছনে নতুন ভার্সন এনে রাখে
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin)
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) {
+    // Only public Firebase SDK JavaScript, requested by the existing auth flow.
+    // Never cache tokens, Firebase API calls, user documents or responses.
+    if (url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/") && url.pathname.endsWith(".js")) {
+      e.respondWith(caches.open(SDK_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        const response = await fetch(req);
+        if (response.ok && response.type !== "opaque") await cache.put(req, response.clone());
+        return response;
+      }));
+    }
     return;
+  }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });

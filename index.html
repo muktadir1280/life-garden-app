@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Muktadir's Life Garden</title>
   <meta name="description"
     content="A living village garden that grows with prayer, study, good deeds and digital discipline.">
@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/tailwind.css">
   <link rel="stylesheet" href="css/custom.css">
+  <link rel="stylesheet" href="css/notes.css">
 </head>
 
 <body
@@ -160,10 +161,13 @@
       <!-- NEW: ব্যাকআপ কার্ড (extras.js ভরবে) -->
       <div id="slot-backup" style="margin-top:1.5rem"></div>
     </section>
+
+    <!-- Notes is intentionally independent of Garden/check-in data. -->
+    <section id="view-notes" class="hidden" aria-label="Personal notes and journal"></section>
   </main>
 
   <footer class="site-foot text-center">
-    <p></p>
+    <p><a class="notes-desktop-entry" href="#/notes">✎ Open my notebook <span aria-hidden="true">↗</span></a></p>
     <p class="sf-text text-center">
       Made with <span class="sf-heart">♥</span> by
       <span class="sf-name">Muktadir Rahman</span>
@@ -263,6 +267,7 @@
   <script type="module" src="js/app.js"></script>
   <script type="module" src="./js/owner.js"></script>
   <script type="module" src="./js/extras.js"></script>
+  <script type="module" src="./js/notes/index.js"></script>
   <script type="module">
     (function () {
       var want = "";

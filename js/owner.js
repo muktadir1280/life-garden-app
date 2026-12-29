@@ -10,6 +10,7 @@ import {
   SYNC_KEYS,
 } from "./sync/firebase-config.js";
 import { DATA_KEYS } from "./core/keys.js";
+import { publishNotesAuth } from "./sync/auth-bridge.js";
 
 const KEYS = [DATA_KEYS.data, DATA_KEYS.profile];
 const K = {
@@ -179,6 +180,7 @@ function init(interactive = false) {
     fb.getRedirectResult(auth).catch(() => {});
 
     fb.onAuthStateChanged(auth, async (u) => {
+      publishNotesAuth({ user: u, fb, db, auth });
       if (!u) {
         user = null;
         stopSync();
@@ -239,6 +241,7 @@ function badge(t) {
   }
   if (!badgeEl) {
     badgeEl = document.createElement("div");
+    badgeEl.className = "plg-owner-sync-badge";
     badgeEl.style.cssText =
       "position:fixed;left:8px;bottom:8px;z-index:9998;font-size:14px;opacity:.6;pointer-events:none";
     document.body.appendChild(badgeEl);
