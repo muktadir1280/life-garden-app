@@ -1,6 +1,6 @@
 /* অফলাইন সাপোর্ট — একবার খুললেই সব ফাইল ফোনে জমা হয়ে যায়।
    নতুন ফাইল যোগ করলে বা বড় পরিবর্তন করলে নিচের সংস্করণ নম্বর বাড়িয়ে দিন (v1 → v2)। */
-const CACHE = "plg-v22";
+const CACHE = "plg-v24";
 const SDK_CACHE = "plg-owner-sdk-v1";
 const ASSETS = [
   "./",
@@ -12,6 +12,8 @@ const ASSETS = [
   "css/notes.css",
   "js/ui/icons.js",
   "js/ui/bottom-nav.js",
+  "js/ui/fullscreen-dock.js",
+  "js/ui/celebrate.js",
   "js/notes/model.js",
   "js/notes/store.js",
   "js/notes/sanitize.js",

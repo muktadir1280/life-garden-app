@@ -2012,3 +2012,41 @@ body.notes-route {
     }
   }
 }
+/* Garden: fullscreen button docked beside "Live" on phones (js/ui/fullscreen-dock.js) */
+#gardenWrap .has-fs-dock {
+  width: 85%;
+  padding-right: 0.375rem;
+}
+#gardenWrap .has-fs-dock #timeRange {
+  min-width: 0;
+}
+#gardenWrap #gardenFullscreenBtn.fs-docked {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#gardenWrap #gardenFullscreenBtn.fs-docked:active {
+  transform: scale(0.92);
+}
+#gardenWrap #gardenFullscreenBtn.fs-docked span {
+  display: none;
+}
+#gardenFullscreenBtn.fs-docked::before {
+  --fs-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'/%3E%3C/svg%3E");
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: var(--fs-icon) center / contain no-repeat;
+  mask: var(--fs-icon) center / contain no-repeat;
+}
+#gardenFullscreenBtn.fs-docked[aria-pressed="true"]::before {
+  --fs-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5'/%3E%3C/svg%3E");
+}
